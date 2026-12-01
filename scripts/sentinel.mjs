@@ -376,6 +376,36 @@ if (!RETIRED.has('mmsim')) {
   }
 }
 
+// The liquidity-reward paper recorder (docs/PREREGISTERED-lip-rewards.md, 2026-12-01). Like ladder15 it is not a
+// Scheduled Task (registering one needs elevation), so a dead one is relaunched here; after a reboot that happens on
+// the first tick once the operator signs in. Through Win32_Process.Create and conhost --headless: no window, and it
+// outlives this tick. It writes a heartbeat every minute, and marks it `done` when its registered window is over.
+// Public data only: nothing it can do places an order. A gap costs coverage, so it retries every 30 minutes.
+{
+  const p = path.join(REPO, 'data/lip-shadow/heartbeat.json')
+  const hb = mtime(p)
+  const beat = readJson(p, {})
+  if (hb !== undefined && !beat.done && now - hb > 10 * MIN) {
+    const last = state.revived['lip-stale'] ?? 0
+    const script = path.resolve(REPO, 'scripts/lip-shadow.mjs')
+    const live = liveRecorder('lip-shadow.mjs')
+    if (live.length) {
+      add('lip-stale', 'notify', `liquidity-reward recorder stale (${ageMin(hb)} min) with its process alive (pid ${live.join(', ')}); not relaunched`, `data/lip-shadow/heartbeat.json last written ${iso(hb)}`)
+    } else if (now - last > 25 * MIN) {
+      // The path is built here: a lone backslash inside this template literal would be dropped.
+      const conhost = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'conhost.exe')
+      let r = 'dry'
+      if (!DRY) {
+        state.revived['lip-stale'] = now
+        r = ps(`$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"${conhost}" --headless "${process.execPath}" "${script}"'; CurrentDirectory = '${REPO}' }; "rc $($r.ReturnValue)"`).trim()
+      }
+      add('lip-stale', 'notify', `liquidity-reward recorder stopped (${ageMin(hb)} min); relaunching it`, `data/lip-shadow/heartbeat.json last written ${iso(hb)} | ${r}`)
+    }
+  } else if (typeof beat.health === 'string' && beat.health !== 'ok' && !beat.done) {
+    add('lip-unhealthy', 'notify', `liquidity-reward recorder reports: ${beat.health}`, `data/lip-shadow/heartbeat.json: ${beat.active} active, ${beat.failed} failed requests`)
+  }
+}
+
 // A FRESH HEARTBEAT IS NOT A WORKING RECORDER. ladder15 wrote a perfectly healthy heartbeat for its entire
 // life while recording nothing: it read `m.yes_bid`, a field Kalshi does not publish, so every quote came
 // back unreadable and every snapshot was discarded. `written: 0` sat under a weekend stand-down note that

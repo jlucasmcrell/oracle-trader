@@ -1475,6 +1475,12 @@ Nothing here re-arms momentum, lifts a cool-down, or changes sizes beyond what t
   the stated $1-$1,000 per market per day). At $142 equity the smallest target (300 a side near 50c) is ~$300
   of collateral in one market; nothing listed overlaps mmsim's series. Not feasible under roughly $600 equity
   on a series we already quote; item 77 (join at the mmsim read) stands.
+  **CORRECTED 2026-12-01: this read was wrong and 78 is reopened.** Target Size is the depth everyone together must
+  rest on each side, not our own order; no per-participant minimum is stated. There were also 7,186 active
+  programmes by then (the list is paginated; the app still logs its first 200), all with a 1,000-contract target.
+  A $25 order can earn a share. Whether that survives real fills is the paper test in
+  docs/PREREGISTERED-lip-rewards.md: `node scripts/lip-gate.mjs` on or after 2026-12-09T00:30Z, final read
+  2026-12-16T00:30Z; `--health` any time. No money on it before a PASS and the operator's approval.
 - **79 (domain calibration slopes) READ 2026-09-14 13:20Z.** `scripts/backtests/calibration_slopes.py` ->
   `docs/reports/backtest-calibration-slopes-2026-09-14.md` (trades since 2024-10-01, split 2025-07-01,
   day-clustered, cluster bootstrap). **Politics is COMPRESSED**: slope 1.12 (select half) / 1.15 (evaluate

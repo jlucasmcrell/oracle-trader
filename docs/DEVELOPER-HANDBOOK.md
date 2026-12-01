@@ -461,8 +461,9 @@ Panels (`src/renderer/src`): `App.tsx` (shell, paper/live toggle, manual orders,
   ("universe drift" in the logs, counted as reconnects; not flakiness). A sequence gap forces a full re-snapshot. A
   25 s missing-heartbeat timeout cycles the socket. The NO-price convention is voted from ≥10 REST comparisons
   (9/10 majority) before the socket is trusted.
-- **Programmes**: public `GET /incentive_programs` lists liquidity-incentive programmes. All require 300–1,000
-  contracts resting on *both* sides; not reachable at current equity (backlog 78, closed). Kalshi pays 3.25–4% APY on
+- **Programmes**: public `GET /incentive_programs` lists liquidity-incentive programmes. Target Size (1,000 on all
+  7,186 active programmes on 2026-12-01) is everyone's combined depth on each side, not our order, so a small order can
+  earn a share: backlog 78 was closed on a misreading and is reopened as a paper test (`PREREGISTERED-lip-rewards.md`). Kalshi pays 3.25–4% APY on
   the portfolio above a $250 balance.
 - **Maintenance**: Kalshi has a weekly exchange pause; the trader holds entries while `exchangePausedNow()` is true.
 
@@ -1007,7 +1008,7 @@ verdicts), `ladder.json`, the change log and backlog.
 | Ladder implication arbitrage | 0 of 137,379 strike pairs positive after fees |
 | Polymarket US fade / micro-maker | structural: no longshots; 1 rebate in 457 fills |
 | Blanket political favourites | −9 to −13c per market every quarter (one entry per market); closed 09-14 |
-| Kalshi liquidity incentives | 300–1,000 contracts a side needed; closed at this equity |
+| Kalshi liquidity incentives | reopened 2026-12-01: the target is the whole book's depth, not ours; paper test, reads 2026-12-09 and 12-16 |
 | Copy trading (Manifold) | removed 2026-08-31 |
 
 ### 13.3 Not tried, and the verdict
@@ -1018,7 +1019,7 @@ The taxonomy's shortlist, ranked by evidence times feasibility at this bankroll:
    Shadow running; sockets queued.
 2. Domain calibration slopes: read 09-14; Politics looks compressed contract-weighted but the per-market replay
    loses (closed).
-3. Kalshi liquidity incentives: closed at this size.
+3. Kalshi liquidity incentives: paper test running (`PREREGISTERED-lip-rewards.md`), reads 2026-12-09 and 12-16.
 4. Maker on Polymarket US: bound to the market-making simulator's 10-17 read.
 5. Market-conditioned prompting for the challenger: after the 09-18 paired read.
 6. Awards season with guild precursors: pre-register 2027-01-05.

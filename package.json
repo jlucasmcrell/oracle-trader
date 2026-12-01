@@ -41,7 +41,9 @@
     "quoter:gate": "node scripts/quoter-gate.mjs",
     "quoter:shadow": "node scripts/quoter-shadow-gate.mjs",
     "sgo:report": "node scripts/sgo-anchor-report.mjs",
-    "test:leadlag-streak": "node scripts/tests/run.cjs scripts/tests/leadlag-streak.test.ts"
+    "test:leadlag-streak": "node scripts/tests/run.cjs scripts/tests/leadlag-streak.test.ts",
+    "test:lip-model": "node scripts/tests/lip-model.test.mjs",
+    "test:lip-gate": "node scripts/tests/lip-gate.test.mjs"
   },
   "dependencies": {
     "@stoqey/ib": "1.6.9",

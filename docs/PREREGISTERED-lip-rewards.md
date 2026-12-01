@@ -16,6 +16,22 @@ markout is -2.69c. The question is whether rewards pay for that, on fills we wou
 The scan that prompted this (two minutes of books, 100 markets picked by reward) chose the idea, not the rule's
 result. None of its rows are graded.
 
+## Amendment, 2026-12-01 (before the counted window; no paper P&L had been computed)
+
+The first burn-in panel showed a hole in the design. Ranking by score alone chose markets that hardly trade: 29 of 40
+had no volume in 24 hours, and the panel's tape (checked against Kalshi's) had no prints in its first ten minutes.
+Rewards would pile up with almost no fills, so the test would neither measure the losses it exists to measure nor
+reach its 15 units with a fill. What was looked at: admission volumes, print counts and how many candidates pass at
+each volume. No paper fill, reward or P&L. Changes, all of which make a PASS harder:
+
+- Slots **1-20** go to the best score, as before. Slots **21-40** go to candidates that pass the **same screen** and
+  traded in the last 24 hours, **busiest first**.
+- A new gate: at least 15 units in slots 21-40.
+- A PASS also needs slots 21-40 to be net positive in both models.
+
+Also settled before the window: each tape is fetched about every five minutes (it is complete either way). The first
+burn-in panel is kept in `burnin-1`, and a new one tests the changed selection.
+
 ## Timeline (fixed)
 
 - Before **2026-12-02T00:00Z**: burn-in, in its own folder, for plumbing only. Never graded; its P&L is not printed.
@@ -30,11 +46,12 @@ result. None of its rows are graded.
 
 - **Panel:** up to 40 paper units of **$25** each. One unit per event and at most three per series at a time.
 - **Choosing a unit** (hourly, only to fill empty slots): among running liquidity programmes with a market open, at
-  least six hours left, a bid on both sides and total depth at or above target on both sides, rank by
-  *estimated reward per day minus 5c per expected filled contract* and take the best that are above zero and would
-  earn at least $1 in the time left. Expected fills are our pro-rata share of each best level times half of the last
-  24 hours' volume. The best candidate gets the lowest free slot. The 5c is a fixed screening prior, not a result.
-- **A unit stays** until its programme ends, its market closes or the window ends. It is never dropped for losing.
+  least six hours left, a bid on both sides and total depth at or above target on both sides, score by
+  *estimated reward per day minus 5c per expected filled contract* and keep those above zero that would earn at
+  least $1 in the time left. Slots 1-20 take the best scores, then slots 21-40 the busiest of the rest (amendment). Expected fills are our pro-rata share of each best level times half of the last
+  24 hours' volume. Each takes the lowest free slot in its group. The 5c is a fixed screening prior, not a result.
+- **A unit stays** until its programme ends, its market closes (seen at the hourly check; a pause is not a close) or
+  the window ends. It is never dropped for losing.
 - **Data:** each unit's book, down to the level where the target is reached, every 4-6 s (random), written when it
   changes, with a row for every poll so missing time is known. Its whole public trade tape. Block trades do not count.
 
@@ -43,7 +60,8 @@ result. None of its rows are graded.
 - **Size:** n = floor($25 / (best YES bid + best NO bid)) at admission, at most 250 contracts a side.
 - **Quotes:** post-only, joining the best bid on each side, never improving it. If the best bid moves either way, the
   quote follows at the next poll and goes to the back of the queue. Every change takes **one second** to take effect,
-  and the old quote can still be filled in that second. No quote when either side is empty or the book is crossed.
+  and the old quote can still be filled in that second. A partly filled quote is not topped up until it is empty or its
+  price moves; cutting its size keeps its place. No quote when either side is empty or the book is crossed.
 - **Inventory:** net position at most n each way. Matched YES and NO pairs pay $1 at once. Inventory plus resting
   orders never use more than the unit's $25, less its realised losses; gains are not reinvested.
 - **Fills, two models:** a print through our price fills the whole order. A print at our price:
@@ -82,7 +100,8 @@ models: the lower mean, and the lower bottom of the band.
 
 A read can decide only if all of these hold (otherwise it continues):
 
-- at least 25 units, in at least 15 series, and at least 15 units with a fill in the back model;
+- at least 25 units, in at least 15 series; at least 15 units in slots 21-40; and at least 15 units with a fill in
+  the back model;
 - polls cover at least 90% of the window;
 - at most 5% of units have an incomplete tape, and at most 5% have an exit priced on a book over 10 minutes old;
 - every result the grade needs is known. It waits up to three days after the read; then unknown results count as zero.
@@ -90,7 +109,8 @@ A read can decide only if all of these hold (otherwise it continues):
 ## Decision (fixed, read by hand)
 
 - **PASS:** worse band wholly above zero, worse mean at least **$0.25 per unit-day** (1% a day), and the **deploy
-  cohort** (slots 1-4, the $100 we could really commit) net positive in both models. A small live test may then be
+  cohort** (slots 1-4, the $100 we could really commit) and the **busy slots** (21-40) are each net positive in both
+  models. A small live test may then be
   **proposed**, under its own registration and only with the operator's approval. It authorises no order.
 - **FAIL:** worse mean under $0.25 per unit-day. Closed.
 - **Otherwise:** continue to the final read, then INCONCLUSIVE and closed.
