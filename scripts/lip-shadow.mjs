@@ -45,36 +45,46 @@ if (!ONCE) {
 }
 const log = (s) => { const l = `[${iso(Date.now())}] ${s}`; console.log(l); if (!ONCE) try { appendFileSync(join(ROOT, 'recorder.log'), l + '\n') } catch {} }
 
-// ---- one paced queue for every request, so this can never burst against the live app on the same address ----
+// ---- two paced queues, so this can never burst against the live app on the same address ----
+// Trades have their own queue (amendment 2026-12-05): until then one queue served everything, and a rate limit on
+// the trade endpoint (569 of the first 607) paused the book polls too, for 30 s each - about 6% of the window. The
+// tape is fetched from where it left off, so a paused tape loses nothing; a paused poll loses that time for good.
 const stats = { requests: 0, limited: 0, limitedBy: {}, failed: 0, polls: 0, books: 0, prints: 0 }
-let tail = Promise.resolve(), pausedUntil = 0
-function get(path, tries = 3) {
-  const run = async () => {
-    for (let i = 0; ; i++) {
-      const wait = pausedUntil - Date.now()
-      if (wait > 0) await sleep(wait)
-      const t0 = Date.now()
-      try {
-        stats.requests++
-        const r = await fetch(K + path, { headers: H, signal: AbortSignal.timeout(15_000) })
-        if (r.status === 429) {
-          const kind = path.startsWith('/series/') ? '/series' : path.split('?')[0]
-          stats.limitedBy[kind] = (stats.limitedBy[kind] ?? 0) + 1
-          stats.limited++; pausedUntil = Date.now() + 30_000; throw new Error('HTTP 429') }
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        return await r.json()
-      } catch (e) {
-        if (i >= tries - 1) { stats.failed++; throw e }
-        await sleep(1000 * (i + 1))
-      } finally {
-        await sleep(Math.max(0, GAP_MS - (Date.now() - t0)))
+function lane(pauseMs) {
+  let tail = Promise.resolve(), pausedUntil = 0
+  return function get(path, tries = 3) {
+    const run = async () => {
+      for (let i = 0; ; i++) {
+        const wait = pausedUntil - Date.now()
+        if (wait > 0) await sleep(wait)
+        const t0 = Date.now()
+        try {
+          stats.requests++
+          const r = await fetch(K + path, { headers: H, signal: AbortSignal.timeout(15_000) })
+          if (r.status === 429) {
+            const kind = path.startsWith('/series/') ? '/series' : path.split('?')[0]
+            stats.limitedBy[kind] = (stats.limitedBy[kind] ?? 0) + 1
+            stats.limited++
+            pausedUntil = Date.now() + pauseMs
+            throw new Error('HTTP 429')
+          }
+          if (!r.ok) throw new Error(`HTTP ${r.status}`)
+          return await r.json()
+        } catch (e) {
+          if (i >= tries - 1) { stats.failed++; throw e }
+          await sleep(1000 * (i + 1))
+        } finally {
+          await sleep(Math.max(0, GAP_MS - (Date.now() - t0)))
+        }
       }
     }
+    const p = tail.then(run, run)
+    tail = p.catch(() => {})
+    return p
   }
-  const p = tail.then(run, run)
-  tail = p.catch(() => {})
-  return p
 }
+const get = lane(15_000)        // books, markets, programmes, series
+const getTrades = lane(30_000)  // trade tapes
 
 const bookOf = (fp) => ({ yes: parseSide(fp?.yes_dollars), no: parseSide(fp?.no_dollars) })
 /** ticker -> book; a failed chunk is simply missing. */
@@ -255,7 +265,7 @@ async function tape(u) {
   let cur = '', complete = false
   try {
     for (let page = 0; page < 20; page++) {
-      const d = await get(`/markets/trades?ticker=${q(u.t)}&limit=1000&min_ts=${Math.floor(from / 1000) - 2}${cur ? `&cursor=${q(cur)}` : ''}`)
+      const d = await getTrades(`/markets/trades?ticker=${q(u.t)}&limit=1000&min_ts=${Math.floor(from / 1000) - 2}${cur ? `&cursor=${q(cur)}` : ''}`)
       for (const x of d.trades ?? []) {
         const ts = Date.parse(x.created_time)
         if (x.is_block_trade || !(ts > 0)) continue

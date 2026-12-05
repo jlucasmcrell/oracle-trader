@@ -32,6 +32,15 @@ each volume. No paper fill, reward or P&L. Changes, all of which make a PASS har
 Also settled before the window: each tape is fetched about every five minutes (it is complete either way). The first
 burn-in panel is kept in `burnin-1`, and a new one tests the changed selection.
 
+## Amendment, 2026-12-05 (recording only; no rule changed)
+
+Coverage of the counted window ran at about 93.7% a day against the 90% gate. Most of the shortfall was the
+recorder's own back-off: one paced queue served every request, and each rate limit on the trade endpoint (569 of the
+first 607) paused the book polls too, for 30 s. Trades now have their own queue, so only the tape waits (it is fetched
+from where it left off, so it loses nothing), and a rate limit on the book side pauses it for 15 s instead of 30.
+Restarted at 10:18:47Z on 2026-12-05. What was looked at: request, rate-limit and coverage counts from the
+heartbeat and the poll rows. No paper fill, reward or P&L. The fill, reward and decision rules are unchanged.
+
 ## Timeline (fixed)
 
 - Before **2026-12-02T00:00Z**: burn-in, in its own folder, for plumbing only. Never graded; its P&L is not printed.
