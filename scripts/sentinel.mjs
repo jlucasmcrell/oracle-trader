@@ -31,6 +31,7 @@ import net from 'node:net'
 import { TASK_WATCH, isStale } from './lib/task-watch.mjs'
 import { WATCHED_KEYS, WEBHOOK_CACHE, configLoss, fingerprint, isDefaultedConfig, newQuarantines, resolveWebhook } from './lib/config-watch.mjs'
 import { killState } from './lib/kill-state.mjs'
+import { checkRuntime, probeStatus, shouldReviveStatus } from './lib/health-watch.mjs'
 import { recorderPids } from './recorder-lock.mjs'
 import { REPO } from './lib/repo-root.mjs'
 
@@ -94,7 +95,7 @@ const RETIRED = new Set(['ladder15', 'crypto15', 'mmsim'])
 // In the digest, never pushed to the phone.
 const PUSH_QUIET = new Set(['ollama-down'])
 // Hours before the same finding is noted again, where six is too often.
-const REPEAT_H = { 'ibkr-gateway-down': 24 }
+const REPEAT_H = { 'ibkr-gateway-down': 24, 'reads-due': 24, 'weekly-cull': 24 }
 
 /** findings: { key, kind: 'repair' | 'notify' | 'revive', title, evidence } */
 const findings = []
@@ -192,8 +193,8 @@ function taskExists(name) {
     return false
   }
 }
-const APP_TASK = ['OracleTrader-App', 'Oracle - Trader app'].find(taskExists) ?? 'OracleTrader-App'
-function taskLastResults(names = [APP_TASK,'OracleTrader-HrrrShadow', 'OracleTrader-MetaculusShadow', 'OracleTrader-MentionShadow', 'OracleTrader-Maintenance', 'OracleTrader-Sentinel']) {
+const APP_TASK = ['OracleTrader-App', 'Oracle - Trader app'].find(taskExists) ?? 'Oracle - Trader app'
+function taskLastResults(names = [APP_TASK,'OracleTrader-HrrrShadow', 'OracleTrader-StateBackup', 'OracleTrader-StatusPage', 'OracleTrader-CullGate', 'OracleTrader-Sentinel']) {
   const out = {}
   for (const name of names) {
     try {
@@ -513,13 +514,14 @@ function normalize(line) {
     .slice(0, 170)
 }
 const sigs = new Map()
-let scanned = 0
+let scanned = 0, scanStalls = 0
 try {
   const text = fs.readFileSync(MAIN_LOG, 'utf8')
   const sinceKey = '[' + iso(since)
   for (const line of text.split('\n')) {
     if (line < sinceKey || !line.startsWith('[20')) continue
     scanned++
+    if (/\[(auto-trader|ibkr-lab)\] scan wedged/.test(line)) scanStalls++
     if (!INTERESTING.test(line) || IGNORE.test(line)) continue
     const sig = normalize(line)
     const rec = sigs.get(sig) ?? { count: 0, sample: line.slice(0, 400) }
@@ -529,6 +531,7 @@ try {
 } catch (e) {
   add('log-unreadable', 'notify', 'main.log unreadable', String(e).slice(0, 200))
 }
+if (scanStalls) add('scan-recovery', 'notify', `${scanStalls} stalled scan(s) recovered`, 'At least one scan exceeded its watchdog deadline. Check API latency and scan phases.')
 const newSigs = []
 const grown = []
 for (const [sig, rec] of sigs) {
@@ -694,6 +697,35 @@ if (gateway === 'down') {
   state.gatewayDownTicks = 0
   state.gatewayDownSince = null
 }
+// Output age still works when the operator's task permissions hide scheduler status.
+const runtime = checkRuntime({ dir: UD, repo: REPO, now, gateway })
+for (const f of runtime.findings) {
+  const evidence = f.key === 'reads-due' ? 'Run node scripts/due-triggers.mjs for the registered procedures.'
+    : f.key === 'weekly-cull' ? 'Check OracleTrader-CullGate and data/cull-gate/report-YYYYMMDD.txt.'
+      : 'See local Oracle status and the main log. No trading setting was changed.'
+  add(f.key, 'notify', f.title, evidence)
+}
+
+// A failed probe must never kill a live server or start a duplicate. A protected page
+// is left alone. Only an explicit refusal plus a successful, empty process scan qualifies.
+const statusPage = await probeStatus()
+if (!['ok', 'protected'].includes(statusPage)) {
+  let pids
+  const script = path.resolve(REPO, 'scripts/status-page.mjs')
+  try {
+    // The sign-in task uses a relative path, whereas WMI uses the absolute path.
+    const raw = ps(`$ErrorActionPreference = 'Stop'; $ids = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop | Where-Object { $_.CommandLine -like '*status-page.mjs*' } | ForEach-Object { $_.ProcessId }); ConvertTo-Json -InputObject $ids -Compress`)
+    pids = JSON.parse(raw)
+  } catch { /* cannot rule out a running copy */ }
+  const restart = shouldReviveStatus(statusPage, pids, state.revived['status-page'] ?? 0, now)
+  let detail = 'Check the status-page process and local port 8787.'
+  if (restart && !DRY && !suppressed('status-page')) {
+    const conhost = path.join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'conhost.exe')
+    state.revived['status-page'] = now
+    detail = ps(`$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '"${conhost}" --headless "${process.execPath}" "${script}" --port 8787 --host 127.0.0.1'; CurrentDirectory = '${REPO}' }; "Local relaunch rc $($r.ReturnValue)"`).trim()
+  }
+  add('status-page', 'notify', `Status page on 8787: ${statusPage}`, detail)
+}
 let diskFreeGb
 try {
   // The repo's own drive: recorder data and logs live there. (G: was the repo drive on ASTRAL; on BEAST
@@ -811,6 +843,9 @@ const summary = {
   openrouterCredit: credits ?? null,
   ollama,
   gateway,
+  statusPage,
+  clocks: runtime.clocks,
+  dueReads: runtime.due,
   diskFreeGb: diskFreeGb ?? null,
   tasks,
   findings: findings.map((f) => ({ key: f.key, kind: f.kind, title: f.title })),

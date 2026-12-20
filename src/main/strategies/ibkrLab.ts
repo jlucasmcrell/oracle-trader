@@ -9,6 +9,8 @@ import {discoverForecastMarkets,loadFinalSettlements} from '../venues/forecastex
 import {IBKR_HOLD_MAX_DAYS,ibkrHoldsToSettlement,IBKR_RETIRED,IBKR_STRATEGIES,IBKR_UNAVAILABLE,exitAsk,freshAsk,frameMid,ibkrSignals,type LabFrame} from './ibkrSignals'
 import {ibkrWeather} from './ibkrWeather'
 import {scanSlotVerdict,IBKR_LAB_WEDGE_MS} from './scanSlot'
+import {detectIbkrGateway} from '../venues/ibkrGateway'
+import {archiveForDisplay,requirePaper,SPOT_READ,SPOT_START,studyArm,studySignals,studyWindow,validateStudy} from './ibkrStudy'
 import {IBKR_RULES_SINCE,type IbkrLabConfig,type IbkrLabMarket,type IbkrLabPosition,type IbkrLabState,type IbkrLabStatus,type IbkrLabStrategyRow} from '../../shared/ibkrLab'
 
 export const IBKR_LAB_DEFAULTS:IbkrLabConfig={enabled:true,mode:'paper',liveStrategies:[],contracts:1,maxOpenPerStrategy:4,maxDailyLoss:10,maxLiveCost:1.5}
@@ -24,6 +26,7 @@ const round=(n:number)=>Math.round(n*1e8)/1e8
 const day=(ts:number)=>new Date(ts).toISOString().slice(0,10)
 const sameDay=(a:number,b:number)=>day(a)===day(b)
 export interface IbkrLabSources {
+  gateway:()=>Promise<boolean>
   discover:(now:number,report:(s:string)=>void)=>Promise<IbkrLabMarket[]>
   settlements:(now:number,from:number)=>Promise<Map<string,number>>
   spot:(product:string,now:number)=>Promise<{price:number;annualVol:number;at:number}|undefined>
@@ -56,6 +59,7 @@ export class IbkrLab {
       if(existsSync(path)){
         const s=JSON.parse(readFileSync(path,'utf8'))
         if(s.version!==1||!Array.isArray(s.positions)||!Array.isArray(s.orders)||!Array.isArray(s.trades)||!s.config||!s.cash||!Array.isArray(s.live))throw new Error('Invalid IBKR laboratory ledger')
+        validateStudy(s)
         this.state=s
         for(const def of IBKR_STRATEGIES)this.state.cash[def.id]??=startingCash
         for(const p of this.state.live)if(p.status==='submitting'){p.status='uncertain';p.message='Restart during submission; venue reconciliation required.'}
@@ -64,7 +68,10 @@ export class IbkrLab {
     // Discovery asks only for product-months IBKR has not just said it does not list: FES 2026-09 and 2026-12 were
     // requested on every walk, 16-84 "No security definition" lines a day (BACKLOG 115).
     const listed:Pick<IbkrReader,'markets'>={markets:(product:string,month:string)=>Date.now()-(this.state.unlisted?.[`${product} ${month}`]??-Infinity)<unlistedFor?Promise.resolve([]):reader.markets(product,month)}
-    this.sources={discover:(now,report)=>discoverForecastMarkets(listed as IbkrReader,now,report),settlements:loadFinalSettlements,spot:cryptoSpot,weather:ibkrWeather,...sources}
+    const study=!!this.state.paperStudy
+    this.sources={gateway:async()=>(await detectIbkrGateway()).connected,
+      discover:(now,report)=>discoverForecastMarkets(listed as IbkrReader,now,report,study),
+      settlements:(now,from)=>loadFinalSettlements(now,from,study),spot:cryptoSpot,weather:ibkrWeather,...sources}
     if(sources.forecastProvider&&this.state.modelProvider!==sources.forecastProvider){
       this.state.previousModelBudget={provider:this.state.modelProvider??'configured provider',day:this.state.modelDay,calls:this.state.modelCalls}
       this.state.modelProvider=sources.forecastProvider;this.state.modelCalls=0;this.state.modelDay=day(Date.now())
@@ -91,7 +98,7 @@ export class IbkrLab {
     }
   }
   status(now=Date.now()):IbkrLabStatus{
-    const s=this.state
+    const s=archiveForDisplay(this.state)
     const strategies:IbkrLabStrategyRow[]=IBKR_STRATEGIES.map(def=>{
       const all=s.trades.filter(t=>t.strategy===def.id),trades=all.filter(t=>t.openedAt>=IBKR_RULES_SINCE),legacy=all.filter(t=>t.openedAt<IBKR_RULES_SINCE),positions=s.positions.filter(p=>p.strategy===def.id)
       // Estimand: net per CONTRACT (contract-weighted), standard error clustered by day. The equal-day mean used
@@ -126,6 +133,7 @@ export class IbkrLab {
       const held=ibkrHoldsToSettlement(def.id)
       const sampled=!held||losses>=IBKR_MIN_LOSSES||trades.length>=IBKR_LOSS_WAIVER_TRADES
       const gateBlockers:string[]=[]
+      if(s.paperStudy)gateBlockers.push('Archived results only. Recovered lab is paper-only.')
       if(stop)gateBlockers.push(stop)
       if(def.id==='benchmark'||def.id==='settle-control')gateBlockers.push('control arm: never promoted')
       if(trades.length<30)gateBlockers.push(`${trades.length}/30 closed`)
@@ -139,11 +147,16 @@ export class IbkrLab {
     for(const def of IBKR_UNAVAILABLE)strategies.push({id:def.id as any,name:def.name,status:'Not applicable',reason:def.reason,fills:0,closed:0,wins:0,losses:0,realized:0,unrealized:0,unpriced:0,cash:0,open:0,pending:0,days:0,cappedDays:0,events:0,confidenceLow:undefined,legacyClosed:0,legacyRealized:0,gateBlockers:['not available on this venue'],liveEligible:false})
     for(const row of strategies){if(row.status==='Not applicable'||IBKR_RETIRED.has(row.id))continue;if(!s.config.enabled)continue;row.status=this.failure?'Stopped':!s.scans?'Discovering':row.open?'Managing positions':row.pending?'Orders pending':'Watching for signals'}
     for(const row of strategies){const stop=IBKR_RETIRED.get(row.id);if(stop){row.status='Stopped (evidence)';row.reason=stop}}
+    if(s.paperStudy&&!this.failure)for(const row of strategies){
+      if(row.status==='Not applicable'||IBKR_RETIRED.has(row.id))continue
+      row.status=studyArm(row.id)&&s.config.enabled&&now<SPOT_READ?'Paper study · results sealed':'Archive only'
+    }
     return {config:structuredClone(s.config),startedAt:s.startedAt,scans:s.scans,lastScanAt:s.lastScanAt,lastError:this.failure??s.lastError,running:this.busy,markets:s.markets.length,freshQuotes:Object.values(s.quotes).filter(q=>freshAsk(q,now)).length,strategies,trades:s.trades.slice(-100).reverse(),positions:structuredClone(s.positions),orders:structuredClone(s.orders),live:structuredClone(s.live),modelCalls:s.modelCalls,notes:Object.entries(s.notes).filter(([k])=>k.startsWith('_')).map(([,v])=>v)}
   }
   async configure(patch:Partial<IbkrLabConfig>){
     if(this.failure)throw new Error(this.failure)
     const config={...this.state.config,...patch}
+    if(this.state.paperStudy)requirePaper(config)
     if(typeof config.enabled!=='boolean'||!['paper','live'].includes(config.mode)||!Array.isArray(config.liveStrategies)||config.liveStrategies.some(id=>!IBKR_STRATEGIES.some(s=>s.id===id)))throw new Error('Invalid IBKR lab configuration')
     if(!Number.isSafeInteger(config.contracts)||config.contracts<1||config.contracts>4||!Number.isSafeInteger(config.maxOpenPerStrategy)||config.maxOpenPerStrategy<1||config.maxOpenPerStrategy>10||!Number.isFinite(config.maxDailyLoss)||config.maxDailyLoss<=0||config.maxDailyLoss>50||!Number.isFinite(config.maxLiveCost)||config.maxLiveCost<=0||config.maxLiveCost>10)throw new Error('Invalid IBKR risk bounds')
     if(config.mode==='live'){
@@ -172,6 +185,21 @@ export class IbkrLab {
     const epoch=++this.scanEpoch
     try{
       const s=this.state
+      if(s.paperStudy){
+        // Process the public settlement files even when Gateway is disconnected.
+        await this.settleStudy(now)
+        if(this.scanEpoch!==epoch)return
+        if(now>=SPOT_READ){
+          if(s.orders.length){s.orders=[];this.save()}
+          return
+        }
+        if(!await this.sources.gateway()){
+          const message='IB Gateway unavailable. The paper lab is waiting for login.'
+          if(s.lastError!==message){s.lastError=message;this.save();console.warn('[ibkr-lab]',message)}
+          return
+        }
+        if(!s.markets.length&&this.discoveryFailedAt&&now-this.discoveryFailedAt<10*60000)return
+      }
       // A failed discovery cannot succeed before the Gateway is back, and each attempt logs a line per product
       // and month: 164 lines a minute while it was down (2026-09-17T03:53Z). Retry every 10 min instead of
       // every scan, except with no universe at all, where nothing else in the scan has anything to work on.
@@ -238,11 +266,12 @@ export class IbkrLab {
       if(this.scanEpoch!==epoch){console.warn('[ibkr-lab] superseded scan finished its awaits; it does not trade or write');return}
       this.fillOrders(now,universe)
       this.closePositions(now)
-      if(s.positions.some(p=>p.market.expiresAt<now)||s.live.some(p=>p.status==='open'&&p.market.expiresAt<now)){
+      if(!s.paperStudy&&(s.positions.some(p=>p.market.expiresAt<now)||s.live.some(p=>p.status==='open'&&p.market.expiresAt<now))){
         if(now-this.lastSettlementAt>3600000){this.lastSettlementAt=now;try{const oldest=Math.min(...s.positions.map(p=>p.market.expiresAt),...s.live.filter(p=>p.status==='open').map(p=>p.market.expiresAt));this.settle(await this.sources.settlements(now,oldest),now)}catch(e){s.notes._settlements=String(e)}}
       }
       if(s.config.enabled){
-        for(const sig of ibkrSignals(frames,now)){
+        const candidates=ibkrSignals(frames,now)
+        for(const sig of s.paperStudy?studySignals(candidates,now):candidates){
           if(IBKR_RETIRED.has(sig.strategy))continue   // stopped on its own evidence; the ledger stays, admission does not
           const key=`${sig.strategy}:${sig.marketId}:${sig.outcome}:${day(now)}`
           if(s.seen[key]||s.orders.some(o=>o.strategy===sig.strategy&&o.marketId===sig.marketId&&o.outcome===sig.outcome)||s.positions.some(p=>p.strategy===sig.strategy&&p.market.id===sig.marketId&&p.outcome===sig.outcome))continue
@@ -264,8 +293,10 @@ export class IbkrLab {
       s.scans++;s.lastScanAt=now;s.lastError=undefined
       for(const k of Object.keys(s.seen))if(now-s.seen[k]>3*86400000)delete s.seen[k]
       this.save()
-      void this.runForecast(frames,now).catch(e=>{s.notes.news=String(e)})
-      void this.reconcileLive(now).catch(e=>{s.notes._live=String(e)})
+      if(!s.paperStudy){
+        void this.runForecast(frames,now).catch(e=>{s.notes.news=String(e)})
+        void this.reconcileLive(now).catch(e=>{s.notes._live=String(e)})
+      }
       console.log(`[ibkr-lab] ${s.config.mode}; scan ${s.scans}; ${frames.length}/${batch.length} fresh pairs; ${s.orders.length} pending; ${s.positions.length} paper positions; ${s.trades.length} closed`)
     }catch(e){if(this.scanEpoch===epoch){this.state.lastError=String(e);try{this.save()}catch{}}console.warn('[ibkr-lab]',String(e))}
     finally{if(this.scanEpoch===epoch)this.busy=false}
@@ -284,6 +315,7 @@ export class IbkrLab {
   private fillOrders(now:number,markets:Map<string,IbkrLabMarket>){
     const s=this.state,keep:typeof s.orders=[],used=new Map<string,number>()
     for(const o of s.orders){
+      if(s.paperStudy&&(!studyWindow(now)||!studyWindow(o.createdAt)||!studyArm(o.strategy)||o.quantity!==1))continue
       const m=markets.get(o.marketId),q=m&&s.quotes[String((o.outcome==='YES'?m.yes:m.no).conId)]
       if(o.expiresAt<=now||!m||m.closeTime<=now||this.dailyLoss(o.strategy,now)||IBKR_RETIRED.has(o.strategy))continue
       if(!s.config.enabled)continue
@@ -300,7 +332,7 @@ export class IbkrLab {
       const entryMark=opposite&&freshAsk(opposite,now)?round(1-opposite.ask!-slippage-price-2*fee):undefined
       const p:IbkrLabPosition={id:randomUUID(),strategy:o.strategy,market:m,outcome:o.outcome,quantity,entry:price,entryFee:fee*quantity,openedAt:now,reason:o.reason,basket:o.basket,entryMark,entryMarkAt:entryMark===undefined?undefined:now}
       s.positions.push(p)
-      if(s.config.mode==='live'&&s.config.liveStrategies.includes(o.strategy))void this.enterLive(p,o.limit).catch(e=>{s.notes._live=String(e)})
+      if(!s.paperStudy&&s.config.mode==='live'&&s.config.liveStrategies.includes(o.strategy))void this.enterLive(p,o.limit).catch(e=>{s.notes._live=String(e)})
       // IOC-style partial taker fills do not invent the unfilled remainder. Passive remainders stay queued.
       if(o.maker&&quantity<o.quantity)keep.push({...o,quantity:o.quantity-quantity})
     }
@@ -348,6 +380,22 @@ export class IbkrLab {
     const s=this.state,fees=p.entryFee+exitFee
     s.trades.push({id:randomUUID(),strategy:p.strategy,marketId:p.market.id,question:p.market.question,outcome:p.outcome,quantity:p.quantity,entry:p.entry,exit,fees,net:round((exit-p.entry)*p.quantity-fees),openedAt:p.openedAt,closedAt:now,reason})
     s.cash[p.strategy]=round(s.cash[p.strategy]+exit*p.quantity-exitFee);s.positions=s.positions.filter(x=>x!==p)
+  }
+  private async settleStudy(now:number){
+    const due=this.state.positions.filter(p=>p.market.expiresAt<=now)
+    // Retain old unresolved markets. They can have revised expiries, but should
+    // not cause an hourly 90-file replay. New study entries retain full backfill.
+    const fresh=due.filter(p=>p.openedAt>=SPOT_START)
+    if(!due.length || now-this.lastSettlementAt<(fresh.length?3600000:86400000))return
+    this.lastSettlementAt=now
+    const epoch=this.scanEpoch
+    try{
+      const results=await this.sources.settlements(now,Math.min(now,...fresh.map(p=>p.market.expiresAt)))
+      if(epoch!==this.scanEpoch)return
+      this.settle(results,now)
+      delete this.state.notes._settlements
+    }catch(e){this.state.notes._settlements=String(e)}
+    if(epoch===this.scanEpoch)this.save()
   }
   private settle(results:Map<string,number>,now:number){
     for(const p of [...this.state.positions]){const win=results.get(p.market.id);if(win!==undefined&&now>=p.market.expiresAt)this.close(p,p.outcome==='YES'?win:1-win,0,now,'Published ForecastEx final settlement')}

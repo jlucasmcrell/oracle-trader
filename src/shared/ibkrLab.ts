@@ -43,6 +43,8 @@ export interface IbkrLabLive {
   basket?:string
 }
 export interface IbkrLabState {
+  /** Recovery-only experiment. Enforces a one-contract paper lock, even when Oracle trades elsewhere. */
+  paperStudy?: 'ibkr-spot-20261221'
   /** UTC days on which an arm hit its daily loss cap, per arm: those day-clusters are truncated conditional on
    *  losses, so any band built from them is optimistic by an unknown amount (audit B-196). */
   cappedDays?:Record<string,string[]>

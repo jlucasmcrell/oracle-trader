@@ -252,6 +252,7 @@ interface PolyQuote {
 /** What the event-speed shadow needs from a pushed Kalshi book (KalshiWsClient satisfies it). */
 export interface FastBookSource {
   getBook(ticker: string): OrderBook | null
+  getBookAt?(ticker: string): number | undefined
   start(tickers: string[]): void
   stop(): void
   compare(ticker: string, rest: OrderBook): void
@@ -802,12 +803,12 @@ export class LeadLagEngine {
   }
 
   /** Kalshi's top of book for a coin's current 15-minute window, from the event-speed client's in-memory book; null until both exist. */
-  kalshiTop(coin: string): { ticker: string; bid: number; ask: number; end: number } | null {
+  kalshiTop(coin: string): { ticker: string; bid: number; ask: number; end: number; at?: number } | null {
     const pair = this.fastPairs.get(coin)
     const book = pair && this.fast ? this.fast.books.getBook(pair.ticker) : null
     const bid = book?.bids[0]?.price, ask = book?.asks[0]?.price
     if (!pair || bid === undefined || ask === undefined) return null
-    return { ticker: pair.ticker, bid, ask, end: pair.end }
+    return { ticker: pair.ticker, bid, ask, end: pair.end, at: this.fast?.books.getBookAt?.(pair.ticker) }
   }
 
   /** One pass of the event-speed path: record every gap row, and trade a qualifying 'open' when the switch is on. */

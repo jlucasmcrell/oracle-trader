@@ -479,7 +479,10 @@ app.whenReady().then(async () => {
   engine.setRiskLimits(config.get().riskLimits)
   // Background Polymarket US catalog walk (§118): started here, not in the adapter's init, so tests never touch the gateway.
   const polyUs = engine.getAdapter('polymarket-us')
-  if (polyUs instanceof PolymarketUsAdapter) polyUs.startCatalogRefresh(join(app.getPath('userData'), 'polyus-moneylines.json'))
+  if (polyUs instanceof PolymarketUsAdapter) {
+    polyUs.startCatalogRefresh(join(app.getPath('userData'), 'polyus-moneylines.json'))
+    polyUs.setLedgerSummaryFile(join(app.getPath('userData'), 'polyus-ledger-summary.json'))
+  }
 
 
 
@@ -575,8 +578,28 @@ app.whenReady().then(async () => {
   // Polymarket US too: its activity feed carried 168 automated fills the local
   // ledger had never seen (found 2026-09-06).
   const reconcilerUs = new FillReconciler(engine, history, join(app.getPath('userData'), 'fill-reconciler-polymarket-us.json'), 'polymarket-us')
-  setTimeout(() => void reconcilerUs.run(), 70_000)
-  setInterval(() => void reconcilerUs.run(), 5 * 60_000)
+  // Use the existing read-only account replay and its in-flight cache after a successful
+  // fill read. Never request it from a strategy or block a trading tick on the report.
+  let nextCashCheck = 0
+  const refreshUs = async (): Promise<void> => {
+    const started = Date.now()
+    await reconcilerUs.run()
+    const rec = reconcilerUs.status()
+    if (started < nextCashCheck || (rec.lastRunAt ?? 0) < started || rec.completeness !== 'ok' || rec.lastError) return
+    nextCashCheck = Date.now() + 6 * 3600_000
+    try {
+      const pnl = await engine.getLivePnl('polymarket-us')
+      if (!pnl?.available) {
+        nextCashCheck = Date.now() + 30 * 60_000
+        console.warn('[polyus-ledger] account reconciliation unavailable', pnl?.unavailableReason?.split('?')[0]?.slice(0, 100))
+      }
+    } catch {
+      nextCashCheck = Date.now() + 30 * 60_000
+      console.warn('[polyus-ledger] account reconciliation failed')
+    }
+  }
+  setTimeout(() => void refreshUs(), 70_000)
+  setInterval(() => void refreshUs(), 5 * 60_000)
   reconcilerIbkr = new FillReconciler(engine, history, join(app.getPath('userData'), 'fill-reconciler-ibkr.json'), 'ibkr')
   setTimeout(() => void reconcilerIbkr.run(), 90_000)
   setInterval(() => void reconcilerIbkr.run(), 60_000)

@@ -180,6 +180,11 @@ export class KalshiWsClient {
     return this.books.get(ticker)?.status ?? 'UNAVAILABLE'
   }
 
+  /** Local receipt time of the last applied snapshot or delta, for the K15 paper observer. */
+  getBookAt(ticker: string): number | undefined {
+    return this.books.get(ticker)?.lastFrameMs
+  }
+
   /**
    * Backlog 2. Replace REST books with socket books that are younger than WS_BOOK_MAX_AGE_MS, in place, and
    * return how many were replaced. Called only AFTER this scan's REST books have graded the socket, so the

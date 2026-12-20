@@ -7825,3 +7825,7 @@ still one arm, and on that arm the critic is anti-skilled. `intelligenceMode` st
   five minutes, because Polymarket US also skips hours (none listed 13:00-17:00Z on 10-05) and silence is then correct.
 - The daily maintenance session has failed since 2026-10-04 on "OAuth session expired" (logs/maintenance-*.log): the
   operator's Claude login. Reads it owns (fade-v3 on 10-06, 191 and 110 on 10-08) wait for it.
+
+## §182 – 2026-12-20 trading audit and paper experiments
+
+The [deployment record](OPERATIONS-2026-12-20.md) covers the US cash reconciliation, IBKR ledger recovery, monitor and backup changes, three sealed registrations and the first cross-venue expense report. The December 20 K15 follow-up found 66 comparable outcomes in agreement, with the modeled mean dropping from +8.08¢ to +0.28¢ at the next changed quote. Live settings stayed fixed. Seven earlier reminders were closed with their disposition recorded in reads.json. The rest remain visible.

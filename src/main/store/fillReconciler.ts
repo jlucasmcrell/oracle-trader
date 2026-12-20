@@ -23,6 +23,7 @@ import { loadJsonOrQuarantine, writeFileAtomic } from './json'
 import { dirname } from 'node:path'
 import type { TradingEngine } from '../engine/engine'
 import type { HistoryStore } from './history'
+import { boundedUsRead } from '../venues/polymarketUs'
 import type { TradeRecord, VenueFill, VenueId } from '../../shared/types'
 
 export interface ReconcilerState {
@@ -101,7 +102,8 @@ export class FillReconciler {
     private readonly history: HistoryStore,
     private readonly path: string,
     private readonly venue: VenueId = 'kalshi',
-    private readonly log: (s: string) => void = console.log
+    private readonly log: (s: string) => void = console.log,
+    private readonly usReadDeadlineMs = 240_000
   ) {
     this.state = { venue, seenFillIds: [], lastFillTs: 0, ingested: 0, skippedPlacement: 0, runs: 0, completeness: 'unknown' }
     const loaded = loadJsonOrQuarantine<Partial<ReconcilerState>>(path, log)
@@ -145,7 +147,15 @@ export class FillReconciler {
       // First run backfills the whole feed; later runs read enough recent pages
       // to overlap with fills already seen (completeness is reported, not assumed).
       const limit = this.state.lastFillTs ? 1000 : Infinity
-      const fills = await adapter.getFills(limit)
+      // Only the winning read reaches the synchronous commit below. A late response
+      // cannot overwrite a newer checkpoint or append executions a second time.
+      const read = adapter.getFills(limit)
+      const fills = this.venue === 'polymarket-us'
+        ? await boundedUsRead(read, Number.isFinite(limit) ? this.usReadDeadlineMs : 960_000, 'fill refresh')
+        : await read
+      if (this.venue === 'polymarket-us' && !fills.length && this.state.seenFillIds.length) {
+        throw new Error('Polymarket US returned an empty activity history for an existing ledger')
+      }
       const seen = new Set(this.state.seenFillIds)
       const plan = planFillIngest(fills, seen, new Map(), this.venue)
       const fillsById = new Map(fills.map(f => [`fill:${f.id}`, f]))
@@ -199,7 +209,7 @@ export class FillReconciler {
       this.state.runs++
       this.state.lastRunAt = Date.now()
       this.state.lastError = undefined
-      if (plan.rows.length || this.state.runs === 1) {
+      if (plan.rows.length || this.state.runs === 1 || this.venue === 'polymarket-us') {
         this.log(`[reconciler] ${this.venue}: ${fills.length} executions read, ${plan.rows.length} reconciled, completeness ${this.state.completeness}`)
       }
     } catch (e) {

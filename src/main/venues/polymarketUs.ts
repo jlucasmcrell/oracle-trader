@@ -2,6 +2,7 @@ import { createPrivateKey, sign } from 'node:crypto'
 import type { KeyObject } from 'node:crypto'
 import { renameSync, writeFileSync } from 'node:fs'
 import { HttpClient } from '../util/http'
+import { writeFileAtomic } from '../store/json'
 import { reconcileUsLedger } from './usLedger'
 import type { VenueAdapter, VenueCapabilities } from '../../shared/venue'
 import type {
@@ -39,6 +40,19 @@ const ED25519_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 
 /** Pause between activity-feed pages; see `activities()`. Matches scripts/readonly-polyus-dump.cjs. */
 export const ACTIVITY_PAGE_PACE_MS = 700
+
+// Include the queue, all retries and reading the body in the deadline. A stalled
+// promise must not occupy the reconciler's only slot on every subsequent tick.
+export async function boundedUsRead<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Polymarket US ${label} exceeded ${ms} ms`)), ms)
+    })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * A futures market (tournament, season or election winner: marketType or
@@ -224,6 +238,10 @@ export class PolymarketUsAdapter implements VenueAdapter {
   private catalogWalking = false
   private keyId?: string
   private edKey?: KeyObject
+  private ledgerFile?: string
+
+  /** The file contains aggregate dollar amounts and counts only. */
+  setLedgerSummaryFile(file: string): void { this.ledgerFile = file }
 
   constructor(marketDataPaceMs?:number) {
     this.gateway = new HttpClient({ baseUrl: GATEWAY, rateLimit: marketDataPaceMs?1:200, rateLimitWindowMs:marketDataPaceMs })
@@ -546,12 +564,17 @@ export class PolymarketUsAdapter implements VenueAdapter {
    */
   private async activities(types: string, max: number): Promise<UsActivity[]> {
     const out: UsActivity[] = []
+    const deadline = Date.now() + (Number.isFinite(max) && max <= 1000 ? 210_000 : 900_000)
     let cursor = ''
     const seen = new Set<string>()
     for (let page = 0; out.length < max; page++) {
       if (page > 0) await new Promise((r) => setTimeout(r, ACTIVITY_PAGE_PACE_MS))
       const q = `limit=500&sortOrder=SORT_ORDER_DESCENDING` + (types ? `&types=${types}` : '') + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '')
-      const data = await this.authGet<{ activities?: UsActivity[]; nextCursor?: string; eof?: boolean }>(`/v1/portfolio/activities?${q}`)
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) throw new Error('Polymarket US activity pagination timed out')
+      const data = await boundedUsRead(
+        this.authGet<{ activities?: UsActivity[]; nextCursor?: string; eof?: boolean }>(`/v1/portfolio/activities?${q}`),
+        Math.min(remaining, 60_000), 'activity page')
       if (!Array.isArray(data.activities)) throw new Error('Missing activities page')
       const rows = data.activities
       out.push(...rows)
@@ -570,7 +593,16 @@ export class PolymarketUsAdapter implements VenueAdapter {
       const positions = await this.getPositions()
       const after = await this.getAccount()
       if (before.balance !== after.balance) throw new Error('Account changed during reconciliation; retry on the next refresh')
-      return reconcileUsLedger(activities, positions, after.balance, usCashPnl(activities, after.balance, 0))
+      const cash = usCashPnl(activities, after.balance, 0)
+      const pnl = reconcileUsLedger(activities, positions, after.balance, cash)
+      if (this.ledgerFile && pnl.available && pnl.source === 'cash-ledger') {
+        // No API keys, account IDs, individual positions or raw activities on disk.
+        const summary = { at: Date.now(), balance: after.balance, funding: after.balance - cash.realizedPnl,
+          openPositions: positions.length, pnl }
+        try { writeFileAtomic(this.ledgerFile, JSON.stringify(summary)) }
+        catch { console.warn('[polyus-ledger] could not persist the verified cash summary') }
+      }
+      return pnl
     } catch (e) {
       return { available: false, source: 'unavailable', realizedPnl: 0, fees: 0, settlements: 0, fills: 0,
         unavailableReason: e instanceof Error ? e.message : String(e) }
@@ -628,6 +660,8 @@ export class PolymarketUsAdapter implements VenueAdapter {
       const before = r?.beforePosition
       const after = r?.afterPosition
       if (!r?.marketSlug || !before || !after) continue
+      // Never turn a neutral or unsupported settlement into a binary training label.
+      if (r.side && !['POSITION_RESOLUTION_SIDE_LONG', 'POSITION_RESOLUTION_SIDE_SHORT'].includes(r.side)) continue
       const net = parseFloat(before.netPositionDecimal ?? before.netPosition ?? '0')
       const shares = Math.abs(net)
       if (!(shares > 0)) continue
@@ -898,7 +932,7 @@ export class PolymarketUsAdapter implements VenueAdapter {
   }
 
   private authGet<T>(path: string): Promise<T> {
-    return this.api.get<T>(path, this.authHeaders('GET', path))
+    return this.api.get<T>(path, () => this.authHeaders('GET', path))
   }
 
   private authPost<T>(path: string, body?: unknown): Promise<T> {

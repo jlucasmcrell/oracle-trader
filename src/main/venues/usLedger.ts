@@ -55,8 +55,19 @@ export function reconcileUsLedger(activities: UsActivity[], positions: Position[
       const before = number(r.beforePosition?.netPositionDecimal)
       const after = number(r.afterPosition?.netPositionDecimal)
       if (Math.abs(before - held.net) > 1e-6 || Math.abs(after) > 1e-6) throw new Error('Resolution inventory does not reconcile')
-      if (!['POSITION_RESOLUTION_SIDE_LONG', 'POSITION_RESOLUTION_SIDE_SHORT'].includes(r.side ?? '')) throw new Error('Unsupported settlement result')
-      const payout = (held.net > 0 && r.side === 'POSITION_RESOLUTION_SIDE_LONG') || (held.net < 0 && r.side === 'POSITION_RESOLUTION_SIDE_SHORT') ? Math.abs(held.net) : 0
+      let payout: number
+      if (r.side === 'POSITION_RESOLUTION_SIDE_NEUTRAL') {
+        // A neutral resolution has no winning side. Require independent evidence of a
+        // half-dollar payout from the venue's position change, then verify total cash below.
+        const cost = number(r.beforePosition?.cost?.value)
+        const delta = number(r.afterPosition?.realized?.value) - number(r.beforePosition?.realized?.value)
+        payout = Math.abs(held.net) / 2
+        if (!held.net || cost < 0 || Math.abs(cost + delta - payout) > 1e-6)
+          throw new Error('Unverified neutral settlement payout')
+      } else {
+        if (!['POSITION_RESOLUTION_SIDE_LONG', 'POSITION_RESOLUTION_SIDE_SHORT'].includes(r.side ?? '')) throw new Error('Unsupported settlement result')
+        payout = (held.net > 0 && r.side === 'POSITION_RESOLUTION_SIDE_LONG') || (held.net < 0 && r.side === 'POSITION_RESOLUTION_SIDE_SHORT') ? Math.abs(held.net) : 0
+      }
       cashFlow += payout; realized += payout - held.cost
       held.net = 0; held.cost = 0
     }

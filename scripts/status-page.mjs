@@ -11,6 +11,7 @@ import { readFileSync, readdirSync, statSync, existsSync, openSync, readSync, cl
 import { join } from 'node:path'
 import { homedir, hostname } from 'node:os'
 import { REPO } from './lib/repo-root.mjs'
+import { checkRuntime } from './lib/health-watch.mjs'
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d }
 const DIR = arg('--dir', process.env.APPDATA ? join(process.env.APPDATA, 'oracle-trader') : join(homedir(), '.config', 'oracle-trader'))
@@ -74,9 +75,7 @@ function build() {
   const sentinel = json(join(REPO, 'data', 'sentinel', 'status.json'), null)
   const recorders = [
     ['BTC collector', join(REPO, 'data', 'btc-collector', `${new Date().toISOString().slice(0, 10)}.jsonl`)],
-    ['Crypto 15-min shadow', join(REPO, 'data', 'crypto15-shadow', 'heartbeat.json')],
-    ['Ladder 15-min shadow', join(REPO, 'data', 'ladder15-shadow', 'heartbeat.json')],
-    ['Polymarket consensus', join(REPO, 'data', 'polymarket-consensus', 'run.log')],
+    ['HRRR weather', join(REPO, 'data', 'hrrr-shadow', 'forecasts.jsonl')],
     ['Weather books', join(REPO, 'data', 'weather-books', 'recorder.log')],
     ['In-play books', join(REPO, 'data', 'inplay-books', 'recorder.log')],
     ['Sentinel', join(REPO, 'data', 'sentinel', 'status.json')]
@@ -96,12 +95,9 @@ function build() {
     const damaged = readdirSync(DIR).filter((f) => f.includes('.corrupt-') && now - statSync(join(DIR, f)).mtimeMs < 7 * 86400_000)
     if (damaged.length) flags.push(`State file(s) found damaged in the last 7 days: ${[...new Set(damaged.map((f) => f.split('.corrupt-')[0]))].join(', ')}`)
   } catch {}
-  const backup = json(join(process.env.ORACLE_STATE_BACKUP_DEST || 'D:\oracle-trader-backup', 'status.json'), null)
-  if (backup) {
-    const ageH = (now / 1000 - backup.at) / 3600
-    if (backup.ok === false) flags.push(`Last backup FAILED${backup.unparseable?.length ? ': ' + backup.unparseable.join('; ') : ''}`)
-    else if (ageH > 3) flags.push(`No backup for ${ageH.toFixed(0)} hours`)
-  }
+  const runtime = checkRuntime({dir:DIR, repo:REPO, now, gateway:sentinel?.gateway})
+  flags.push(...runtime.findings.map(f => f.title))
+  const lead = json(join(DIR, 'leadlag.json'), {})
   if (st.dailyPnl?.tripped) flags.push('Daily loss limit tripped: no new entries today')
   if (ll.stage && ll.stage !== 'live' && ll.stage !== 'tiny-live') flags.push(`Lead-lag is ${ll.stage}`)
   if (sentinel?.gateway === 'down') flags.push('IB Gateway down')
@@ -114,8 +110,9 @@ function build() {
     balance: { now: balance, at: balanceAt ? new Date(balanceAt).toISOString() : null, days: Object.entries(days).sort().slice(-30) },
     today: { realized: st.venueDay?.realized ?? null, settlements: st.venueDay?.settlements ?? null, tripped: !!st.dailyPnl?.tripped, killLines: killLines.slice(-3).map((l) => l.slice(0, 200)) },
     leadlag: { stage: ll.stage ?? null, notch: ll.notch ?? null, verdict: ll.lastVerdict ?? null, settings: Object.fromEntries(LEADLAG_KEYS.map((k) => [k, cfg[k] ?? null])),
-      lastScan: scans.at(-1)?.slice(1, 25) ?? null, feed: ws ? ws.slice(27, 120) : null, fillsByDay: Object.entries(byDay).sort().slice(-7), recent },
-    liveArms: live, reads, recorders, sentinel: sentinel ? { at: sentinel.at, gateway: sentinel.gateway, ollama: sentinel.ollama, diskFreeGb: sentinel.diskFreeGb } : null, flags
+      streakLevel: cfg.leadLagStreakSizing ? lead?.streak?.level : null,
+      lastScan: Number.isFinite(lead?.lastScanAt) ? new Date(lead.lastScanAt).toISOString() : scans.at(-1)?.slice(1, 25) ?? null, feed: ws ? ws.slice(27, 120) : null, fillsByDay: Object.entries(byDay).sort().slice(-7), recent },
+    liveArms: live, reads, due:runtime.due, recorders:[...recorders,...runtime.clocks], sentinel: sentinel ? { at: sentinel.at, gateway: sentinel.gateway, ollama: sentinel.ollama, diskFreeGb: sentinel.diskFreeGb } : null, flags
   }
 }
 
@@ -147,8 +144,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 8px;b
 <div class="status ${ok ? 'ok' : 'bad'}">${ok ? 'All checks OK' : `Needs attention:<ul>${s.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`}</div>
 <div class="grid">
 <div class="card"><div class="k">Kalshi balance</div><div class="v">${money(s.balance.now)}</div></div>
-<div class="card"><div class="k">Settled today</div><div class="v">${money(s.today.realized)}</div></div>
-<div class="card"><div class="k">Lead-lag</div><div class="v">${esc(s.leadlag.stage ?? '-')}${s.leadlag.notch ? ` x${s.leadlag.notch}` : ''}</div></div>
+<div class="card"><div class="k">Settled today (UTC)</div><div class="v">${money(s.today.realized)}</div></div>
+<div class="card"><div class="k">Lead-lag · ${s.leadlag.streakLevel ? 'streak level':'ladder'}</div><div class="v">${esc(s.leadlag.stage ?? '-')} ×${esc(s.leadlag.streakLevel ?? s.leadlag.notch ?? '-')}</div></div>
 <div class="card"><div class="k">App last active</div><div class="v">${s.app.ageMin ?? '-'} min ago</div></div>
 </div>
 <div class="card"><h2>Balance by day (close)</h2><div class="bars">${bars || '<span class="sub">No balance readings yet</span>'}</div></div>
@@ -160,7 +157,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 8px;b
 ${s.leadlag.recent.map((r) => row([r.at.replace('T', ' ').slice(0, 19), r.coin, r.side, r.contracts, r.price != null ? `${Math.round(r.price * 100)}¢` : '-', `${r.gap}¢`])).join('')}</table></div>
 <div class="card"><h2>Background jobs (minutes since last update)</h2><table><tr><th>Job</th><th>Age</th></tr>${s.recorders.map((r) => row([r.name, r.ageMin ?? 'missing'])).join('')}</table></div>
 <div class="card"><h2>Tests the app runs on its own</h2><table><tr><th>Test</th><th>Verdict</th><th>Summary</th></tr>${s.reads.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.verdict)}</td><td class="mono">${esc(r.summary)}</td></tr>`).join('')}</table></div>
-<div class="card"><h2>Live strategies</h2><table><tr><th>Strategy</th><th>Stage</th><th>Size</th></tr>${s.liveArms.map((a) => row([a.id, a.stage, `x${a.notch}`])).join('')}</table></div>
+<div class="card"><h2>Live strategies</h2><table><tr><th>Strategy</th><th>Stage</th><th>Ladder notch</th></tr>${s.liveArms.map((a) => row([a.id, a.stage, `x${a.notch}`])).join('')}</table></div>
+<div class="card"><h2>Registered reads due</h2><table><tr><th>Read</th><th>Due date (NY)</th></tr>${s.due.map(r=>row([r.id,r.due])).join('')}</table></div>
 <p class="sub">Raw data: <a href="status.json${KEY ? `?key=${encodeURIComponent(KEY)}` : ''}">status.json</a></p>
 </main></body></html>`
 }

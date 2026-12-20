@@ -30,7 +30,8 @@ LOG = os.path.join(REPO, 'logs', 'state-backup.log')
 SKIP_DIRS = {'Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'blob_storage',
              'Shared Dictionary', 'Session Storage', 'Local Storage', 'Network', 'Crashpad', 'logs'}
 # Small, high-value, and the ones a bad migration can ruin. Absence is a failure, not a warning.
-CRITICAL = ['ladder.json', 'kalshi-auto.json', 'config.json', 'history.json', 'order-journal.jsonl']
+CRITICAL = ['ladder.json', 'kalshi-auto.json', 'config.json', 'history.json', 'order-journal.jsonl',
+            'leadlag.json', 'ibkr-lab.json', 'fill-reconciler-kalshi.json', 'fill-reconciler-polymarket-us.json']
 VERSION_MAX_BYTES = 25 * 1024 * 1024
 KEEP_VERSIONS = 72
 # Beyond the hourly window, the first zip of each day is kept this many days. With hourly zips alone the last good
@@ -114,6 +115,17 @@ def virtualized():
     return None
 
 
+def validate_critical(name, data):
+    obj = json.loads(data.decode('utf-8-sig'))
+    if not isinstance(obj, (dict, list)) or not obj:
+        raise ValueError('Empty or invalid state')
+    if name == 'ibkr-lab.json':
+        if not (isinstance(obj, dict) and obj.get('version') == 1
+                and isinstance(obj.get('config'), dict) and isinstance(obj.get('cash'), dict)
+                and all(isinstance(obj.get(k), list) for k in ['positions','trades','orders','live'])):
+            raise ValueError('Invalid IBKR lab structure')
+
+
 def main():
     started = time.time()
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -151,7 +163,8 @@ def main():
                 zipped.append(rel.replace('\\', '/'))
 
     # --- verification, on this run's own output ---
-    missing = [c for c in CRITICAL if c not in zipped and os.path.exists(os.path.join(APPDATA, c))]
+    missing = [c for c in CRITICAL if c not in zipped and
+               (os.path.exists(os.path.join(APPDATA, c)) or os.path.exists(os.path.join(DEST, 'mirror','userData',c)))]
     pool = [(s, r) for s, r, st in walk(APPDATA) if st.st_size < 200 * 1024 * 1024]
     bad = []
     for src, rel in random.sample(pool, min(SAMPLE, len(pool))):
@@ -166,14 +179,15 @@ def main():
     # A critical JSON file that does not parse is the 2026-10-30 failure: NUL bytes at the right size. Say so, and
     # delete NOTHING on this run - the older zips are then the only good copies.
     unparseable = []
-    for c in CRITICAL:
-        src = os.path.join(APPDATA, c)
-        if c.endswith('.json') and os.path.exists(src):
-            try:
-                with open_shared(src) as f:
-                    json.loads(f.read().decode('utf-8-sig'))
-            except (ValueError, OSError) as e:
-                unparseable.append(f'{c}: {str(e)[:60]}')
+    with zipfile.ZipFile(zpath) as archive:
+        for c in CRITICAL:
+            if c.endswith('.json') and c in zipped:
+                try:
+                    validate_critical(c, archive.read(c))
+                    with open_shared(os.path.join(APPDATA, c)) as f:
+                        validate_critical(c, f.read())
+                except (ValueError, OSError, zipfile.BadZipFile) as e:
+                    unparseable.append(f'{c}: {str(e)[:60]}')
     corrupt = sorted(f for f in os.listdir(APPDATA) if '.corrupt-' in f and time.time() - os.path.getmtime(os.path.join(APPDATA, f)) < 7 * 86400)
 
     versions = sorted(f for f in os.listdir(vdir) if f.endswith('.zip'))
@@ -181,7 +195,7 @@ def main():
     for v in versions:
         first_of_day.setdefault(v[6:14], v)
     keep = set(versions[-KEEP_VERSIONS:]) | set(sorted(first_of_day.values())[-KEEP_DAILY:])
-    if not unparseable:
+    if not (unparseable or missing or bad):
         for old in versions:
             if old not in keep:
                 os.remove(os.path.join(vdir, old))

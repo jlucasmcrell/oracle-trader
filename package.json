@@ -45,7 +45,17 @@
     "test:lip-model": "node scripts/tests/lip-model.test.mjs",
     "test:lip-gate": "node scripts/tests/lip-gate.test.mjs",
     "leadlag:history": "node scripts/leadlag-history.mjs",
-    "test:leadlag-history": "node scripts/tests/leadlag-history.test.mjs"
+    "test:leadlag-history": "node scripts/tests/leadlag-history.test.mjs",
+    "test:polyus-refresh": "node scripts/tests/run.cjs scripts/tests/polyus-refresh.test.ts",
+    "test:health-watch": "node scripts/tests/health-watch.test.mjs && python -B scripts/tests/backup-critical.test.py",
+    "test:polyus-execution": "node scripts/tests/run.cjs scripts/tests/polyus-k15-execution.test.ts && node scripts/tests/polyus-k15-execution-gate.test.mjs",
+    "test:ibkr-recovery": "node scripts/tests/run.cjs scripts/tests/ibkr-recovery.test.ts && python -B scripts/tests/ibkr-recovery.test.py",
+    "test:profit-report": "node scripts/tests/profit-report.test.mjs",
+    "test:leadlag-size-gate": "node scripts/tests/leadlag-size-gate.test.mjs",
+    "profit:report": "node scripts/profit-report.mjs",
+    "leadlag:size-gate": "node scripts/leadlag-size-gate.mjs",
+    "polyus:execution-gate": "node scripts/polyus-k15-execution-gate.mjs",
+    "ibkr:spot-gate": "node scripts/tests/run.cjs scripts/ibkr-spot-gate.ts"
   },
   "dependencies": {
     "@stoqey/ib": "1.6.9",

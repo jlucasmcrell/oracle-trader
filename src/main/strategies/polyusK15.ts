@@ -12,7 +12,9 @@
  * scripts/polyus-k15-gate.mjs, so the threshold is not baked into the recorder.
  */
 import { appendFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import WebSocket from 'ws'
+import { K15_END, K15_WARMUP, K15Execution, type K15MarketData } from './polyusK15Execution'
 
 const WINDOW = 900_000
 /** A top older than this is not a quote. */
@@ -24,7 +26,7 @@ export function k15Slug(windowStartMs: number): string {
   return `cpc-btc-updown-15m-${d.toISOString().slice(0, 10)}-${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}z`
 }
 
-export interface K15KalshiTop { ticker: string; bid: number; ask: number; end: number }
+export interface K15KalshiTop { ticker: string; bid: number; ask: number; end: number; at?: number }
 export interface K15Row { ts: string; slug: string; t: string; end: number; ub: number; ua: number; uAgeMs: number; kb: number; ka: number }
 
 /** The row to write for this instant, or null when either side has no fresh two-sided quote for the current window. */
@@ -45,6 +47,7 @@ export class PolyUsK15Shadow {
   private stopped = false
   private last = ''
   private lastLog = 0
+  private execution: K15Execution
   readonly stats = { frames: 0, rows: 0, connects: 0, lastError: '' }
 
   constructor(private readonly opts: {
@@ -55,7 +58,9 @@ export class PolyUsK15Shadow {
     kalshiTop: () => K15KalshiTop | null
     enabled: () => boolean
     log: (s: string) => void
-  }) {}
+  }) {
+    this.execution = new K15Execution(join(dirname(opts.path), 'polyus-k15-execution.jsonl'), opts.log)
+  }
 
   start(): void {
     this.connect()
@@ -85,18 +90,27 @@ export class PolyUsK15Shadow {
     const ping = setInterval(() => { try { ws.ping() } catch { /* closing */ } }, 15_000)
     ws.on('open', () => this.subscribe(Date.now()))
     ws.on('message', (data) => {
+      if (this.sock !== ws || this.stopped) return
       this.stats.frames++
       try {
-        const m = JSON.parse(String(data)) as { marketDataLite?: { marketSlug?: string; bestBid?: { value?: string }; bestAsk?: { value?: string } }; error?: string }
-        if (m.error) this.stats.lastError = String(m.error).slice(0, 200)
+        const m = JSON.parse(String(data)) as { marketData?: K15MarketData; marketDataLite?: { marketSlug?: string; bestBid?: { value?: string }; bestAsk?: { value?: string } }; error?: string }
+        if (m.error) {
+          this.execution.reset()
+          this.stats.lastError = String(m.error).slice(0, 200)
+        }
+        if (m.marketData && this.opts.enabled()) {
+          const at = Date.now()
+          if (at >= K15_WARMUP && at < K15_END + 3_600_000) this.execution.frame(m.marketData, at)
+        }
         const l = m.marketDataLite
         const bid = Number(l?.bestBid?.value), ask = Number(l?.bestAsk?.value)
         if (l?.marketSlug && bid > 0 && ask > 0 && ask > bid) this.tops.set(l.marketSlug, { bid, ask, at: Date.now() })
-      } catch { /* a frame we do not read */ }
+      } catch { this.execution.reset() }
     })
     ws.on('error', (e) => { this.stats.lastError = String(e.message || e) })
     ws.on('close', () => {
       clearInterval(ping)
+      this.execution.reset()
       if (this.sock === ws) this.sock = null
       if (!this.stopped) this.retry = setTimeout(() => this.connect(), 10_000)
     })
@@ -107,6 +121,15 @@ export class PolyUsK15Shadow {
     const ws = this.sock
     if (!ws || ws.readyState !== WebSocket.OPEN) return
     const start = now - (now % WINDOW)
+    // Full snapshots on the existing market-data connection, independent of the old lite series.
+    if (now >= K15_WARMUP && now < K15_END) {
+      const slug = k15Slug(start)
+      const requestId = 'depth-' + slug
+      if (!this.subscribed.has(requestId)) {
+        ws.send(JSON.stringify({ subscribe: { requestId, subscriptionType: 'SUBSCRIPTION_TYPE_MARKET_DATA', marketSlugs: [slug], responsesDebounced: false } }))
+        this.subscribed.add(requestId)
+      }
+    }
     for (const s of [k15Slug(start), k15Slug(start + WINDOW)]) {
       if (this.subscribed.has(s)) continue
       this.subscribed.add(s)
@@ -121,6 +144,7 @@ export class PolyUsK15Shadow {
     for (const k of [...this.tops.keys()]) if (k !== k15Slug(start) && k !== k15Slug(start + WINDOW)) this.tops.delete(k)
     let kalshi: K15KalshiTop | null = null
     try { kalshi = this.opts.kalshiTop() } catch { kalshi = null }
+    try { this.execution.tick(now, k15Slug(start), kalshi) } catch (e) { this.stats.lastError = 'execution shadow: ' + String(e) }
     const row = k15Row(now, this.tops.get(k15Slug(start)), kalshi)
     if (row) {
       // Only when a price moved: an unchanged pair of books repeats nothing.

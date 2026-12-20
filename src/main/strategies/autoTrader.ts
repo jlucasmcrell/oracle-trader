@@ -4800,7 +4800,7 @@ export class AutoTrader {
   }
 
   /** Kalshi's in-memory top of book for a coin's current 15-minute crypto window (the lead-lag engine's event-speed book). */
-  leadLagKalshiTop(coin: string): { ticker: string; bid: number; ask: number; end: number } | null {
+  leadLagKalshiTop(coin: string): { ticker: string; bid: number; ask: number; end: number; at?: number } | null {
     return this.leadLagEngine.kalshiTop(coin)
   }
 

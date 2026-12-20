@@ -12,9 +12,10 @@ export function forecastTime(value:string):number {
   return ibkrExecutionTime(`${m[1]}${m[2]}${m[3]} ${m[4]}:${m[5]}:${m[6]} America/Chicago`)
 }
 async function json(url:string){const r=await fetch(url,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error(`ForecastEx HTTP ${r.status}`);return r.json()}
-export async function forecastCatalog():Promise<PublicContract[]> {
+export async function forecastCatalog(paced=false):Promise<PublicContract[]> {
   const rows:PublicContract[]=[]
   for(let page=1;page<=40;page++){
+    if(paced&&page>1)await new Promise(resolve=>setTimeout(resolve,500))
     const r=await json(`https://forecastex.com/api/contracts?page=${page}&pageSize=1000`)
     if(r.statusCode!==200||typeof r.body?.data!=='string')throw new Error('Invalid ForecastEx catalog response')
     const data=JSON.parse(r.body.data)
@@ -26,8 +27,8 @@ export async function forecastCatalog():Promise<PublicContract[]> {
   throw new Error('ForecastEx catalog exceeded pagination limit')
 }
 /** Match exact exchange contract IDs, not fuzzy titles or merely similar settlement dates. */
-export async function discoverForecastMarkets(reader:IbkrReader,now:number,report:(message:string)=>void):Promise<IbkrLabMarket[]> {
-  const all=(await forecastCatalog()).filter(r=>r.contract_id&&r.product_id&&forecastTime(r.last_trade_date)>now+300000&&forecastTime(r.last_trade_date)<now+366*86400000)
+export async function discoverForecastMarkets(reader:IbkrReader,now:number,report:(message:string)=>void,cryptoOnly=false):Promise<IbkrLabMarket[]> {
+  const all=(await forecastCatalog(cryptoOnly)).filter(r=>r.contract_id&&r.product_id&&(!cryptoOnly||/^CF(BTC|ETH|SOL|XRP)$/.test(r.product_id))&&forecastTime(r.last_trade_date)>now+300000&&forecastTime(r.last_trade_date)<now+366*86400000)
   const byProduct=new Map<string,PublicContract[]>()
   for(const r of all){const rows=byProduct.get(r.product_id)??[];rows.push(r);byProduct.set(r.product_id,rows)}
   const priority=['FF','CFBTC','CFETH','CFSOL','CFXRP','IJC','CPIY','UNR','PREMP','RGDP','UHLAX','ULLAX','UHPHX']
@@ -84,11 +85,12 @@ export function finalSettlements(text:string,date:string,now:number):Map<string,
   for(const [id,p] of pairs)if(p.yes!==undefined&&p.no!==undefined&&p.yes+p.no===1)result.set(id,p.yes)
   return result
 }
-export async function loadFinalSettlements(now:number,from:number):Promise<Map<string,number>> {
+export async function loadFinalSettlements(now:number,from:number,paced=false):Promise<Map<string,number>> {
   const result=new Map<string,number>()
   // Seven days on every pass covers weekends; the persisted oldest unresolved expiry drives a longer backfill.
   const days=Math.min(90,Math.max(7,Math.ceil((now-from)/86400000)+2))
   for(let i=0;i<days;i++){
+    if(paced&&i>0)await new Promise(resolve=>setTimeout(resolve,500))
     const date=new Date(now-i*86400000).toISOString().slice(0,10)
     const r=await fetch(`https://data.forecastex.com/prices/daily_prices_${date.replace(/-/g,'')}.csv`,{signal:AbortSignal.timeout(15000)})
     if(r.status===404)continue

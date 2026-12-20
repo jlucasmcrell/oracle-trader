@@ -11,8 +11,8 @@ import { join } from 'node:path'
 import { REPO } from './lib/repo-root.mjs'
 
 const NOTIFY = process.argv.includes('--notify')
-const today = new Date().toISOString().slice(0, 10)
-const plus = (d) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10)
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+const plus = (d) => new Date(Date.parse(today) + d * 86_400_000).toISOString().slice(0, 10)
 
 const { reads } = JSON.parse(readFileSync(join(REPO, 'docs/reads.json'), 'utf8'))
 const open = reads.filter((r) => !r.done && typeof r.due === 'string')

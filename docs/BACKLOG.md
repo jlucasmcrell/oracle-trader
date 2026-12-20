@@ -1,5 +1,13 @@
 # Oracle Trader backlog: deferred on purpose, with the reason and the trigger
 
+## 2026-12-20 follow-up
+
+- **268** closed. The 66 matched US outcomes agreed. The next changed quote reduced the retrospective K15 mean from +8.08¢ to +0.28¢. A new paper execution trial opens December 21 and is sealed until February 19.
+- **269** implemented. Sentinel now probes the status page, monitors venue and scan times, weekly output, backup integrity and study health. It may revive a missing local page only after confirming the process is absent.
+- **270** The old grader maintenance issues still apply on rerun. The closed LateGame and NewMarkets tasks are excluded from stale-job revival. The operator still controls the administrative tasks.
+- **271** Reviewed the 21 historical reminders. Closed the two app decisions, the delivered markout report, the expired election registration, retired Metaculus and market-maker studies, and the superseded coin action. The remaining 14 stay visible. See [deployment notes](OPERATIONS-2026-12-20.md) for evidence and follow-ups.
+- Registered the [Kalshi smaller-cap comparison](PREREGISTERED-leadlag-size-comparison.md), [US paper execution](PREREGISTERED-polyus-k15-execution.md) and [IBKR paper recovery](PREREGISTERED-ibkr-spot-recovery.md). The [profit report](PROFIT-REPORT.md) resolves the $3.12 difference in US funding. No new live strategy or change to the trading configuration.
+
 # Open now (kept current; the numbered history below is the record)
 
 Triaged 2026-09-23 (section 165): 294 entries, 113 closed, 181 open. Everything waiting on data or a date is in

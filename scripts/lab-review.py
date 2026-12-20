@@ -114,6 +114,12 @@ print('  open positions:', len(P.get('positions', [])), '| resting orders:', len
 
 # ---------------- IBKR ForecastEx paper lab ----------------
 I = json.load(open(os.path.join(A, 'ibkr-lab.json'), encoding='utf-8'))
+if I.get('paperStudy') == 'ibkr-spot-20261221':
+    # Prospective observations have a separate date-locked reader.
+    I['trades'] = [t for t in I['trades'] if t['openedAt'] < 1797829200000]
+    I['positions'] = [p for p in I['positions'] if p['openedAt'] < 1797829200000]
+    I['orders'] = []
+    print('IBKR archive only. The recovery study is graded separately.')
 RULES_I = 1790680200000  # IBKR_RULES_SINCE 2026-09-29T11:10:00Z
 arms = collections.defaultdict(list)
 events = collections.defaultdict(set)

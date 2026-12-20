@@ -23,13 +23,17 @@ import { IBKR_LOSS_WAIVER_TRADES, IBKR_MIN_LOSSES } from '../src/main/strategies
 import { IBKR_RULES_SINCE } from '../src/shared/ibkrLab'
 
 interface Trade { strategy: string; marketId: string; quantity: number; net: number; openedAt: number; closedAt: number }
-interface LabFile { config: { enabled: boolean; mode: string; liveStrategies: string[] }; scans: number; lastScanAt: number; lastError?: string | null; trades: Trade[]; positions: { strategy: string }[]; orders: { strategy: string }[] }
+interface LabFile { paperStudy?: string; config: { enabled: boolean; mode: string; liveStrategies: string[] }; scans: number; lastScanAt: number; lastError?: string | null; trades: Trade[]; positions: { strategy: string }[]; orders: { strategy: string }[] }
 
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 const round = (n: number): number => Math.round(n * 100) / 100
 
 const file = join(process.env.APPDATA!, 'oracle-trader', 'ibkr-lab.json')
 const s: LabFile = JSON.parse(readFileSync(file, 'utf8'))
+if (s.paperStudy) {
+  console.error('Recovered paper-only cohort is isolated. Use scripts/ibkr-spot-gate.ts from March 21, 2027.')
+  process.exit(2)
+}
 
 const rows = IBKR_STRATEGIES.map((def) => {
   // Mirrors src/main/strategies/ibkrLab.ts:95-137.

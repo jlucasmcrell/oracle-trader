@@ -61,7 +61,8 @@
    "how": "node scripts/leadlag-coins.mjs --json --since 2026-09-19T00:00:00Z",
    "rule": "docs/PREREGISTERED-leadlag-coins.md: needs >= 400 new-coin contracts and >= 5 days; 95% upper bound < 0 -> narrow back to BTC, ETH; lower bound > 0 -> add the coin(s) to leadLagProvenCoins; still undecided on 2026-10-04 -> narrow",
    "action": "config leadLagCoins / leadLagProvenCoins in kalshi-auto.json (edit with the app stopped); if the sample is not there yet, move due to the next day, final 2026-10-04",
-   "note": "2026-10-03 (fresh 11:01Z dump): sample bar MET for the fourth day, verdict UNDECIDED for the fourth day, and TOMORROW IS THE DEFAULT-NARROWING DATE. leadlag-coins.mjs --json --since 2026-09-19T00:00:00Z: new-coin cohort 740.1 contracts over 15 day-clusters, +$23.21, +3.14c/contract, 95% [-1.32, +7.59]; BTC/ETH +8.66c [-0.40, +17.72]; pooled +5.49c [+0.06, +10.93]. Per coin: BTC is again the only one whose own band excludes zero (+15.76c [+8.91, +22.61]); HYPE +13.85c [-1.46, +29.16], ZEC +9.61c on 14 contracts, SOL +2.97c, BNB +1.48c, XRP +0.96c, DOGE -8.74c, ETH -5.39c. Note the band moved the WRONG way in a day (lower bound -0.67c -> -1.32c as the mean fell +3.95c -> +3.14c), so patience is not being rewarded. No config touched today - the registration judges on 2026-10-04 and says an undecided read that day narrows LEADLAG_COINS back to BTC, ETH by default. Due 2026-10-04, final."
+   "note": "2026-10-03 (fresh 11:01Z dump): sample bar MET for the fourth day, verdict UNDECIDED for the fourth day, and TOMORROW IS THE DEFAULT-NARROWING DATE. leadlag-coins.mjs --json --since 2026-09-19T00:00:00Z: new-coin cohort 740.1 contracts over 15 day-clusters, +$23.21, +3.14c/contract, 95% [-1.32, +7.59]; BTC/ETH +8.66c [-0.40, +17.72]; pooled +5.49c [+0.06, +10.93]. Per coin: BTC is again the only one whose own band excludes zero (+15.76c [+8.91, +22.61]); HYPE +13.85c [-1.46, +29.16], ZEC +9.61c on 14 contracts, SOL +2.97c, BNB +1.48c, XRP +0.96c, DOGE -8.74c, ETH -5.39c. Note the band moved the WRONG way in a day (lower bound -0.67c -> -1.32c as the mean fell +3.95c -> +3.14c), so patience is not being rewarded. No config touched today - the registration judges on 2026-10-04 and says an undecided read that day narrows LEADLAG_COINS back to BTC, ETH by default. Due 2026-10-04, final. Reviewed 2026-12-20. Superseded by November operator directives in PREREGISTERED-leadlag-entry-filters.md. No October 4 verdict inferred.",
+   "done": "2026-12-20"
   },
   {
    "id": "146b",
@@ -238,7 +239,8 @@
    "how": "leadlag_executable_bound.py on leadlag-quotes-shadow.jsonl",
    "rule": "backlog 221: signal vs execution",
    "action": "report",
-   "note": "2026-09-28: REPORTED. leadlag_executable_bound.py over 2,120 orderbook rows (2026-09-17T09:42Z .. 2026-09-28T09:59Z). Signal edge after the row's own fee: +8.49c at the mid, +7.40c at the ADVERSE bound, positive on 98.3% of rows; ~42% of rows executable at all. Forward Kalshi markout at +5 min on the 288 rows with a later same-ticker orderbook row: +3.55c SE 1.57 (+3.74c SE 1.59 on the 284 whose adverse-bound edge clears the fee). So the edge survives to execution with the right sign at roughly HALF the size the signal advertises. By spread: 1-2c +7.95c (n=122), 4-8c +1.40c (82), 2-4c -0.73c (84) - the middle bucket is the one that does not pay, on too small a sample to act on. Report only; no action registered."
+   "note": "2026-09-28: REPORTED. leadlag_executable_bound.py over 2,120 orderbook rows (2026-09-17T09:42Z .. 2026-09-28T09:59Z). Signal edge after the row's own fee: +8.49c at the mid, +7.40c at the ADVERSE bound, positive on 98.3% of rows; ~42% of rows executable at all. Forward Kalshi markout at +5 min on the 288 rows with a later same-ticker orderbook row: +3.55c SE 1.57 (+3.74c SE 1.59 on the 284 whose adverse-bound edge clears the fee). So the edge survives to execution with the right sign at roughly HALF the size the signal advertises. By spread: 1-2c +7.95c (n=122), 4-8c +1.40c (82), 2-4c -0.73c (84) - the middle bucket is the one that does not pay, on too small a sample to act on. Report only; no action registered. Reviewed 2026-12-20. Report delivered September 28 per BACKLOG 221. No action registered.",
+   "done": "2026-12-20"
   },
   {
    "id": "241",
@@ -297,7 +299,9 @@
    "what": "Midterm-night favourites",
    "how": "pre-register",
    "rule": "backlog 87b: election-call series only, 85-97c",
-   "action": "registration"
+   "action": "registration",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. Registration window expired before the November election. No retrospective test."
   },
   {
    "id": "70b/73a/77b",
@@ -305,7 +309,9 @@
    "what": "Market-maker simulation verdict (after 23:04Z)",
    "how": "node scripts/mmsim-grade.mjs --verdict",
    "rule": "INCONCLUSIVE is a do-not-pursue; a PASS authorises only a 14-day live confirmation at 1 contract",
-   "action": "stop the mmsim task on FAIL or INCONCLUSIVE"
+   "action": "stop the mmsim task on FAIL or INCONCLUSIVE",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. Simulation retired per the December 20 handoff. Superseded, no verdict inferred."
   },
   {
    "id": "242",
@@ -374,7 +380,9 @@
    "what": "Metaculus shadow",
    "how": "electron scripts/metaculus-shadow.cjs report",
    "rule": "backlog 10: >= 100 resolved pairs; build an arm only if the community forecast beats the Kalshi mid",
-   "action": "report"
+   "action": "report",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. Metaculus retired October 1 per BACKLOG item 256. A different identity-matching method would need its own registration."
   },
   {
    "id": "11",
@@ -393,7 +401,9 @@
    "what": "Lead-lag on weekdays against weekends",
    "how": "in-app leadLagWeekdayRead on live lead-lag fills from 2026-09-30T04:00Z (leadlag-dislocations.jsonl), settled at Kalshi",
    "rule": "docs/PREREGISTERED-leadlag-weekday.md: needs 10 weekday and 6 weekend days; FAIL weekday upper80 < 0; PASS weekday lower80 > 0; else continue to 2026-11-02, then no change",
-   "action": "FAIL sets leadLagWeekdays false (weekends only) by itself; PASS or INCONCLUSIVE changes nothing"
+   "action": "FAIL sets leadLagWeekdays false (weekends only) by itself; PASS or INCONCLUSIVE changes nothing",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. In-app FAIL recorded 2026-11-09 UTC in registered-reads.json. Subsequent operator directive used smaller weekday sizes."
   },
   {
    "id": "polyus-btc-hour",
@@ -402,7 +412,9 @@
    "what": "Lead-lag on Polymarket US's hourly Bitcoin market (shadow)",
    "how": "in-app polyusBtcHourRead on polyus-btc-hour-shadow.jsonl (recorder src/main/strategies/polyusBtcHour.ts, authenticated market-data socket)",
    "rule": "docs/PREREGISTERED-polyus-btc-hour.md: first gap >= 6c per market/side/leader; PASS any readable leader (100 gaps, 7 days) lower bound > 0 at z 1.645; FAIL both upper < 0; else continue to 2026-11-01",
-   "action": "PASS pushes the verdict (a live arm needs its own registration); FAIL or INCONCLUSIVE sets btcHourShadowEnabled false"
+   "action": "PASS pushes the verdict (a live arm needs its own registration); FAIL or INCONCLUSIVE sets btcHourShadowEnabled false",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. In-app INCONCLUSIVE recorded 2026-11-01 UTC in registered-reads.json. Recorder switched off. Separate from K15."
   },
   {
    "id": "lip-rewards",
@@ -460,7 +472,33 @@
    "what": "Polymarket US 15-minute leg: gap duration and settlement agreement checks",
    "how": "from polyus-k15-quotes.jsonl; see BACKLOG 268",
    "rule": "docs/PREREGISTERED-polyus-k15.md (reported with the verdict)",
-   "action": "only then, and only if the operator wants it, a live-arm registration at one contract"
+   "action": "only then, and only if the operator wants it, a live-arm registration at one contract",
+   "done": "2026-12-20",
+   "note": "66/66 comparable US settlements agreed. At the next recorded quote the modeled mean fell from 8.08 to 0.28 cents. Execution remains unproven. Continue with the new paper trial."
+  },
+  {
+   "id": "polyus-k15-execution",
+   "due": "2027-02-19",
+   "what": "Polymarket US BTC 15-minute paper execution at 250 ms",
+   "how": "node scripts/polyus-k15-execution-gate.mjs --collect --cost-cents N (document the actual incremental cents first)",
+   "rule": "docs/PREREGISTERED-polyus-k15-execution.md",
+   "action": "Wait for reconciliation and official US finals. Report to operator. No automatic live trading."
+  },
+  {
+   "id": "leadlag-size",
+   "due": "2027-03-21",
+   "what": "Kalshi lead-lag net profitability and paired lower-cap paper comparison",
+   "how": "Refresh official outcomes with node scripts/leadlag-history.mjs, verify coverage, rules, stops and costs, then run node scripts/leadlag-size-gate.mjs",
+   "rule": "docs/PREREGISTERED-leadlag-size-comparison.md",
+   "action": "Report to operator. Leave live sizing unchanged."
+  },
+  {
+   "id": "ibkr-spot",
+   "due": "2027-03-21",
+   "what": "IBKR spot-first versus settlement control, paper only",
+   "how": "node scripts/tests/run.cjs scripts/ibkr-spot-gate.ts",
+   "rule": "docs/PREREGISTERED-ibkr-spot-recovery.md",
+   "action": "Wait for official finals, then report to operator. Keep paper lock."
   }
  ]
 }
