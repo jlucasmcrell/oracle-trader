@@ -3,6 +3,9 @@
  * from the running recorder. No order interface, registration or promotion path.
  */
 import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { PolyDayAccount } from '../../shared/polyPaper'
 import { writeFileAtomic } from '../store/json'
 import { k15Depth, k15Size, type K15MarketData } from './polyusK15Execution'
 import type { K15KalshiTop } from './polyusK15'
@@ -26,6 +29,30 @@ type DayState = {
 }
 type Sample = { order: Attempt; mono: number; book?: Book; invalid?: boolean }
 type Market = K15MarketData & { stats?: { closeSetTime?: string } }
+
+// Read the last durable snapshot even after the recorder has stopped. Never load
+// a second simulator, mutate pending samples or expose the longer study's tape.
+export async function readPolyDayAccount(dir: string): Promise<PolyDayAccount | null> {
+  let s: DayState
+  try {
+    s = JSON.parse(await readFile(join(dir, 'polyus-btc-day.json'), 'utf8'))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw Error('Cannot read the Bitcoin paper account')
+  }
+  const { started, stopAt, startingCash, cash, lastTick, lastDepth, lastPair, paired } = s
+  if (s.version !== 1 || !Number.isSafeInteger(started) || stopAt !== started + DAY ||
+      !Number.isFinite(startingCash) || startingCash <= 0 || !Number.isFinite(cash) || cash < 0 ||
+      !Number.isSafeInteger(paired) || paired < 0 || !Array.isArray(s.windows) || !Array.isArray(s.attempts) ||
+      ![lastTick, lastDepth, lastPair].every(t => t === null || Number.isSafeInteger(t))) {
+    throw Error('Invalid Bitcoin paper account')
+  }
+  const open = s.attempts.filter(a => a.status === 'fill' && a.result === undefined)
+  const openCost = usd(open.reduce((sum, a) => sum + a.limit + a.fee, 0))
+  if (!Number.isFinite(openCost) || openCost < 0) throw Error('Invalid open cost')
+  return { started, stopAt, startingCash, cash, open: open.length, openCost,
+    lastTick, lastDepth, lastPair, paired, windows: s.windows.length }
+}
 
 export function startDay(started: number, cash: number): DayState {
   if (!Number.isSafeInteger(started) || !Number.isFinite(cash) || cash <= 0) throw Error('Invalid paper baseline')

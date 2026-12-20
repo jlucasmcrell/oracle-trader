@@ -10,6 +10,7 @@ import SettingsPanel from './SettingsPanel'
 import QuantPanel from './QuantPanel'
 import IbkrPanel from './IbkrPanel'
 import PolyPaperPanel, { PolyPaperAccountCard } from './PolyPaperPanel'
+import { PolyDayCard, usePolyDayAccount } from './PolyDayAccount'
 
 export default function App() {
   const [state, setState] = useState<EngineState | null>(null)
@@ -41,6 +42,7 @@ export default function App() {
   const [vetTopic, setVetTopic] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [showIbkr, setShowIbkr] = useState(false)
+  const day = usePolyDayAccount(venue === 'polymarket-us' && !showIbkr)
   const [showResearch, setShowResearch] = useState(false)
   const [showQuant, setShowQuant] = useState(false)
   const [book, setBook] = useState<OrderBook | null>(null)
@@ -342,9 +344,14 @@ export default function App() {
             <button className={accountView === 'paper' ? 'active' : ''} aria-pressed={accountView === 'paper'} onClick={() => setAccountView('paper')}>Paper (simulated)</button>
             <button className={accountView === 'live' ? 'active' : ''} aria-pressed={accountView === 'live'} onClick={() => setAccountView('live')}>Real account</button>
           </div>
-          <p className="muted">The buttons above switch what this pane shows, not how Oracle trades. Execution is <strong>{mode}</strong> (top bar).</p>
+          <p className="muted">These buttons change the account view only. Manual orders use the top bar’s <strong>{mode}</strong> execution mode.</p>
           {venue === 'polymarket-us' && accountView === 'paper' ? (
-            <PolyPaperAccountCard />
+            day.data === null ? <PolyPaperAccountCard /> : <>
+              <PolyDayCard snapshot={day} compact />
+              <details className="day-legacy"><summary>Older paper accounts</summary>
+                <PolyPaperAccountCard />
+              </details>
+            </>
           ) : shown ? (
             <div>
               {(() => {
@@ -530,7 +537,13 @@ export default function App() {
         </aside>
 
         <div className="ibkr-content">
-        {venue==='polymarket-us'&&<PolyPaperPanel />}
+        {venue === 'polymarket-us' && <>
+          <PolyDayCard snapshot={day} onView={accountView === 'live' ? () => setAccountView('paper') : undefined} />
+          {day.data === null ? <PolyPaperPanel /> :
+            <details className="panel day-legacy"><summary>Other paper tests · Hourly Bitcoin and eight strategy accounts</summary>
+              <PolyPaperPanel />
+            </details>}
+        </>}
         {venue === 'kalshi' && (
           <section className="panel">
             <h2>Kalshi AutoTrader</h2>

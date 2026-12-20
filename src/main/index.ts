@@ -11,6 +11,7 @@ import { IbkrAdapter } from './venues/ibkrAdapter'
 import { IbkrWatchTrader } from './strategies/ibkrWatch'
 import { IbkrLab } from './strategies/ibkrLab'
 import { PolyPaperLab } from './strategies/polyPaper'
+import { readPolyDayAccount } from './strategies/polyusDay'
 import { PolymarketUsAdapter } from './venues/polymarketUs'
 import { PolyUsBtcHourShadow } from './strategies/polyusBtcHour'
 import { PolyUsK15Shadow } from './strategies/polyusK15'
@@ -339,6 +340,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.ibkrWatches, () => ibkrWatch.list())
   ipcMain.handle(IPC.ibkrLabStatus, () => ibkrLab.status())
   ipcMain.handle(IPC.polyPaperStatus, () => polyPaper.status())
+  ipcMain.handle(IPC.polyDayAccount, () => readPolyDayAccount(app.getPath('userData')))
   ipcMain.handle(IPC.btcHourStatus, () => btcHour?.status() ?? null)
   ipcMain.handle(IPC.polyPaperEnabled, (_e, enabled) => polyPaper.setEnabled(enabled))
   ipcMain.handle(IPC.ibkrLabConfigure, (_e, patch) => ibkrLab.configure(patch))

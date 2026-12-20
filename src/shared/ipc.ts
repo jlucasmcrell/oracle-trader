@@ -1191,6 +1191,7 @@ export interface Api {
     ibkrWatches(): Promise<import('./ibkr').IbkrWatch[]>
     ibkrLabStatus(): Promise<import('./ibkrLab').IbkrLabStatus>
     polyPaperStatus(): Promise<import('./polyPaper').PolyPaperStatus>
+    polyDayAccount(): Promise<import('./polyPaper').PolyDayAccount | null>
     btcHourStatus(): Promise<import('../main/strategies/polyusBtcHour').BtcHourStatus | null>
     polyPaperEnabled(enabled:boolean): Promise<import('./polyPaper').PolyPaperStatus>
     ibkrLabConfigure(patch: Partial<import('./ibkrLab').IbkrLabConfig>): Promise<import('./ibkrLab').IbkrLabStatus>
@@ -1248,6 +1249,7 @@ export const IPC = {
   ibkrWatches: 'ibkr:watches',
   ibkrLabStatus: 'ibkr:lab-status',
   polyPaperStatus: 'poly-paper:status',
+  polyDayAccount: 'poly-paper:btc-day-account',
   btcHourStatus: 'btc-hour:status',
   polyPaperEnabled: 'poly-paper:enabled',
   ibkrLabConfigure: 'ibkr:lab-configure',

@@ -1,8 +1,7 @@
 import {useEffect,useState} from 'react'
 import type {PolyPaperStatus} from '../../shared/polyPaper'
 const money=(n:number)=>n.toLocaleString(undefined,{style:'currency',currency:'USD'})
-/** The Polymarket US "Paper (simulated)" account is the eight-arm paper lab, not the engine's paper ledger (which
- *  nothing on this venue trades while every arm is on operator hold). Same shape as the live card (§125). */
+/** Legacy eight-account lab. Its cash never contributes to the 24-hour Bitcoin account. */
 export function PolyPaperAccountCard(){
   const [data,setData]=useState<PolyPaperStatus>(),[error,setError]=useState('')
   useEffect(()=>{let active=true;const update=()=>void window.api.settings.polyPaperStatus().then(s=>{if(active){setData(s);setError('')}}).catch(e=>{if(active)setError(String(e))});update();const timer=setInterval(update,5000);return()=>{active=false;clearInterval(timer)}},[])
@@ -71,8 +70,8 @@ export default function PolyPaperPanel(){
       <p>Eight independent {money(data.startingCash)} simulated accounts · One contract per entry · Live market data · No broker orders</p>
       <p><strong>{data.enabled?'Paper entries enabled':'Paper entries paused'}</strong> · {data.running?'Scanning…':`${data.scans} scans`} · {data.discovered} catalog candidates · {data.tracked} tracked · {data.fresh} fresh books</p>
       <p>{data.lastScan?`Last scan ${new Date(data.lastScan).toLocaleString()}`:'First scan is starting.'} · Running since {new Date(data.started).toLocaleString()}</p>
-      <button disabled={working} onClick={()=>void toggle()}>{data.enabled?'Pause paper entries':'Resume paper entries'}</button>
-      <p className="muted">Independent of the global Paper/Live switch. Pausing removes pending simulated entries; open paper positions continue to be managed.</p>
+      <button disabled={working} onClick={()=>void toggle()}>{data.enabled?'Pause the eight strategies':'Resume the eight strategies'}</button>
+      <p className="muted">This controls only the eight strategy accounts. The 24-hour Bitcoin test runs independently. Pausing cancels pending entries and keeps managing open paper positions.</p>
       {data.lastError&&<p role="alert">{data.lastError}</p>}
       <div style={{overflowX:'auto'}}><table><thead><tr><th>Strategy</th><th>Cash</th><th>Open / pending</th><th>Closed</th><th>Realized net</th><th>Open net estimate</th><th>Evidence</th><th>Assessment</th></tr></thead><tbody>
         {data.strategies.map(s=><tr key={s.id}><td>{s.name}<details><summary>Entry rule</summary>{s.rule}</details></td><td>{money(s.cash)}</td><td>{s.open} / {s.pending}</td><td>{s.closed}{s.legacyClosed>0&&<div title="Opened under earlier rules; kept for history, not counted in the assessment">+{s.legacyClosed} old rules ({money(s.legacyNet)})</div>}</td><td>{money(s.net)}</td><td>{money(s.unrealized)}{s.unpriced>0&&` + ${s.unpriced} unpriced`}</td><td>{s.days}/7 days · {s.markets}/10 event groups · {s.closed}/100 closes{s.lower!==undefined&&<div>Day-based range: {(s.lower*100).toFixed(2)} to {(s.upper!*100).toFixed(2)}¢</div>}</td><td>{s.assessment}</td></tr>)}

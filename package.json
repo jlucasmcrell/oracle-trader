@@ -49,7 +49,7 @@
     "test:polyus-refresh": "node scripts/tests/run.cjs scripts/tests/polyus-refresh.test.ts",
     "test:health-watch": "node scripts/tests/health-watch.test.mjs && python -B scripts/tests/backup-critical.test.py",
     "test:polyus-execution": "node scripts/tests/run.cjs scripts/tests/polyus-k15-execution.test.ts && node scripts/tests/polyus-k15-execution-gate.test.mjs",
-    "test:polyus-day": "node scripts/tests/run.cjs scripts/tests/polyus-day.test.ts && node --test scripts/tests/polyus-day-report.test.mjs scripts/tests/polyus-day-finals.test.mjs",
+    "test:polyus-day": "node scripts/tests/run.cjs scripts/tests/polyus-day.test.ts && node scripts/tests/run.cjs scripts/tests/polyus-day-account.test.ts && node --test scripts/tests/polyus-day-report.test.mjs scripts/tests/polyus-day-finals.test.mjs",
     "test:ibkr-recovery": "node scripts/tests/run.cjs scripts/tests/ibkr-recovery.test.ts && python -B scripts/tests/ibkr-recovery.test.py",
     "test:profit-report": "node scripts/tests/profit-report.test.mjs",
     "test:gemini-review": "node scripts/tests/run.cjs scripts/tests/gemini-review.test.ts",

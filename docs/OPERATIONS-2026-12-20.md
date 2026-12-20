@@ -76,6 +76,10 @@ All 36 suites passed, along with TypeScript and a production build. The later ap
 
 ## One-day Bitcoin paper account
 
+Open **Polymarket US** to see the 24-hour card. **View paper account** or **Paper (simulated)** in the Account pane displays the standalone balance and the cost of open contracts. The card refreshes every five seconds from a saved snapshot, which updates on paper activity and roughly every 30 seconds. The top-bar Execution switch controls order routing and is independent of this view. The separate older accounts are under **Other paper tests**.
+
+The 10:09 ET display update required one app restart. The wallet and previous build were backed up in `tmp/pre-btc-ui-29aa8ab`. We verified that the original start time, cutoff and recorded attempts carried forward. Include any gap during feed initialization in the coverage assessment. No paper trading time was added.
+
 Joe selected the US 15-minute Bitcoin strategy alone. One simulated account began with **$38.79** at 09:47:02.799 ET on December 20. The balance comes from the verified US cash ledger rounded to cents. No deposit, live order or change to the older paper accounts was made. The app was restarted through WMI after checking the order journal and saved trading settings. The pre-deployment bundle is in `tmp/pre-btc-day-318f5e4`.
 
 The opt-in file `%APPDATA%\oracle-trader\polyus-btc-day.json` keeps the balance and exact deadline through restarts. Initialization refuses to overwrite an existing session. The hour and minute of the cutoff are the same on December 21, exactly 24 hours later. Ignore markets ending after the cutoff. The account can receive official outcomes for up to an additional hour without admitting trades. The December 21 report is scheduled on this device at 09:48 ET. Review fresh quotes with `node scripts/polyus-day-report.mjs --health`. This standalone ledger has no connection to the order router or the older paper lab's account cards.

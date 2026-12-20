@@ -1,4 +1,18 @@
 import type { VenueMarket } from './types'
+/** One independent 24-hour wallet. No individual signals or study observations cross IPC. */
+export interface PolyDayAccount {
+  started: number
+  stopAt: number
+  startingCash: number
+  cash: number
+  open: number
+  openCost: number
+  lastTick: number | null
+  lastDepth: number | null
+  lastPair: number | null
+  paired: number
+  windows: number
+}
 export const POLY_PAPER_STRATEGIES = [
   {id:'join',name:'Passive join',rule:'Buy both sides at their best bid; maker rebate credited at the venue formula, cent-rounded.'},
   {id:'improve',name:'Passive improve',rule:'Improve each bid by one tick without crossing.'},
