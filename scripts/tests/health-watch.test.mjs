@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { checkRuntime, probeStatus, shouldReviveStatus } from '../lib/health-watch.mjs'
+import { activeRouterUsage, checkRuntime, probeStatus, shouldReviveStatus } from '../lib/health-watch.mjs'
 import { TASK_WATCH } from '../lib/task-watch.mjs'
 
 const dir = fs.mkdtempSync(join(tmpdir(),'oracle-health-'))
@@ -15,6 +15,16 @@ const put = (file, obj) => {
 }
 const examine = () => checkRuntime({dir,repo:dir,backupDir:dir,now,gateway:'up'}).findings.map(f=>f.key)
 try {
+  const usage = {providerHost:'openrouter.ai',timestamp:now,caller:'nightly-review'}
+  const log = 'model-usage/2027-01-05.jsonl'
+  assert.equal(activeRouterUsage(dir,now),false)
+  put(log,usage)
+  assert.equal(activeRouterUsage(dir,now),false)
+  put(log,{...usage,caller:'hunch'})
+  assert.equal(activeRouterUsage(dir,now),true)
+  assert.equal(activeRouterUsage(dir,now+8*86400_000),false)
+  fs.writeFileSync(join(dir,log),'broken')
+  assert.equal(activeRouterUsage(dir,now),true)
   assert.ok(examine().includes('ibkr-invalid'))
   put('kalshi-auto.json',{config:{enabled:true,liveArmed:true,leadLagLiveEnabled:true},state:{lastScanAt:now}})
   put('leadlag.json',{lastScanAt:now})

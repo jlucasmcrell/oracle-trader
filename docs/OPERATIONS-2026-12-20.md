@@ -16,7 +16,7 @@ The PC clock was about 1.38 seconds slow at deployment. The US paper recorder ch
 
 ## Monitoring and research
 
-The final build started at 08:40:24 ET. We confirmed one Oracle main process, unchanged trading configuration, a $149.11 Kalshi account read and fresh lead-lag scans. The US archive refreshed at 08:41:54, the verified cash replay completed at 08:42:24 and the first paired warmup observation was recorded at 08:43:26. A subsequent dry sentinel pass reported Gateway up and the page healthy. Open issues were low OpenRouter credit, the weekly report and 14 overdue reads. All 33 test suites, TypeScript and the production build passed.
+The morning research build started at 08:40:24 ET. We confirmed one Oracle main process, unchanged trading configuration, a $149.11 Kalshi account read and fresh lead-lag scans. The US archive refreshed at 08:41:54, the verified cash replay completed at 08:42:24 and the first paired warmup observation was recorded at 08:43:26. A subsequent dry sentinel pass reported Gateway up and the page healthy. Open issues at that point were low OpenRouter credit, the weekly report and 14 overdue reads. All 33 test suites, TypeScript and the production build passed.
 
 The sentinel checks the [status page](http://127.0.0.1:8787), scans, each applicable fill journal, cash replay, backup status, IBKR ledger, weekly CullGate report and overdue reads. The dashboard reflects the last scheduled sentinel probe of Gateway, which can lag by 15 minutes. The page was restarted using its original arguments. Its existing listener accepts all IPv4 interfaces without a key. External reachability was not tested. A sentinel recovery of a missing page uses loopback only. It never replaces a running or protected page.
 
@@ -39,19 +39,37 @@ The history command refreshes public outcomes and rewrites the local cache. The 
 | March 21, 2027 | [Kalshi observed size and paper cap](PREREGISTERED-leadlag-size-comparison.md) | 90 complete days, 1,000 distinct settled orders, reviewed expenses, configuration, coverage and safety records |
 | March 21, 2027 | [IBKR spot-first and settlement control](PREREGISTERED-ibkr-spot-recovery.md) | 30 closes, 10 groups and 3 days on each side, 15 observed losses or 250 closes in spot-first, all finals |
 
-## Outstanding work
+## Gemini review and operator tasks
 
-The last weekly CullGate report found on deployment was October 30. Task details are admin-owned. These commands are for the operator in administrative PowerShell. The first two inspect the job. The last command disables future launches of the three closed experiments identified in the handoff. It does not stop already running processes.
+The second deployment started at 09:15:55 ET. The operator approved **Gemini for report-only nightly checks with no paid fallback**. The scheduler retains its existing 06:00 UTC target, hourly check and retry limit of three attempts per UTC day. The successful December 20 report is preserved. The first new scheduled report is due December 21. The app now sends only seven operational status labels to Gemini 3.5 Flash Lite using `GEMINI_FREE_API_KEY`. It never uses the other Gemini key, the saved endpoint, OpenRouter or a second provider for this report. No parameter changes can run from a review. Legacy auto-apply fields are ignored.
+
+Only the states current, stale, unknown and error are sent for the two scan timers, three reconciliations, US cash replay and paper scanner. No raw logs, order or position data, balances, results, settings or credentials are included in the packet. Only the API key for the request goes to Google's authentication header. A one-sentence reply goes to the existing reporting path. Flags come from local checks. The synthetic failure case and the actual seven-label check both succeeded. Usage returned no dollar amount. A key name does not establish its billing tier. [Google's service terms](https://ai.google.dev/gemini-api/terms) describe the data policy for unpaid services.
+
+For a manual provider test, `node scripts/tests/run.cjs scripts/gemini-review-check.ts` sends synthetic labels. Adding `--health` uses current operational labels. This makes one provider request without replacing a scheduled report. Neither test publishes an alert. Existing critic, forecast and hunch integrations are separate. If one of those features uses OpenRouter, the sentinel checks credit and alerts on low credit for the following seven days. The saved legacy DeepSeek credential still fails to decrypt. It is preserved and excluded from the nightly review. Re-enter a credential only if another feature actually needs it.
+
+The old CullGate command skipped the grader once its directory existed. The replacement directly invokes `node scripts/cull-gate.mjs --report` through the headless console. Re-running the operator script is safe when definitions match. It verifies the original task identities, prepares backups, and compares the effective definitions with Windows Task Scheduler to account for omitted defaults. It never launches or stops a process.
 
 ~~~powershell
-Get-ScheduledTask -TaskName OracleTrader-CullGate | Select-Object TaskName, State, Actions, Triggers
+# Read-only preview
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Oracle_Recovery\oracle-trader\scripts\repair-oracle-weekly.ps1" -DisableClosed
+# Operator only, as Joe in Administrator PowerShell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Oracle_Recovery\oracle-trader\scripts\repair-oracle-weekly.ps1" -DisableClosed -Apply
 Get-ScheduledTaskInfo -TaskName OracleTrader-CullGate | Select-Object LastRunTime, LastTaskResult, NextRunTime
-'OracleTrader-LateGame','OracleTrader-NewMarkets','OracleTrader-PolyConsensus' | ForEach-Object { Disable-ScheduledTask -TaskName $_ }
 ~~~
 
-Seven of the 21 older reminders were closed with evidence in reads.json. Two had in-app decisions, one was reported, one expired, two were retired and one was superseded by the operator. Item 268 is also complete. Keep the remaining 14 visible.
+Joe applied the repair on December 20. At 09:22 ET we verified all four installed definitions against the originals in `data/task-backups/20261220-091931-399`. The second backup in `20261220-092207-794` covers the last two tasks. CullGate retained its enabled Friday trigger with the corrected action. LateGame, NewMarkets and PolyConsensus are disabled. The two existing LateGame and NewMarkets processes were left running. A repeat preview proposed zero changes. Checks rejected simulated privilege and trigger changes. No additional administrative step is needed.
 
-- 1, 202, 86b and 40/75b are recurring or conditional oversight. The critic cannot grade the sole lead-lag arm.
-- 146b, 147b and 177 have prior reads with missing follow-ups or a frozen source. The current entry floor is unchanged.
-- 240, fade-v3 and 145b involve retired or changed strategies. Disabling one does not establish its original verdict.
-- 191, 110, 225 and 242 are older IBKR work. Neither their dates nor their old actions authorize a real order. Do not mix the new sample into the older reads.
+The December 20 unscheduled catch-up graded 71,918 of 117,360 past-close observations before a public HTTP 429. Collection stopped and saved its progress in `data/cull-gate/settled-cache.json`. The [partial report](../data/cull-gate/catchup-20261220.txt) has no December coverage. Use `node scripts/cull-gate.mjs --catchup --offline` to repeat it without new requests. Manual catch-ups never clear the overdue weekly alert. Wait for the next successful Friday report to confirm scheduling.
+
+All 36 suites passed, along with TypeScript and a production build. The later app check found one main process, the same live configuration hash, advancing lead-lag and IBKR paper scans, a healthy status page and Gateway up. Only Kalshi lead-lag was enabled for live orders.
+
+## Disposition of the 14 remaining reminders
+
+- **1.** No active strategy uses the critic. The retained 1,344 decision records contain no lead-lag review. Of 220 older matched orders the actual eligibility rule would have blocked every one. No evidence supports enabling a veto. Revisit only when a critic-eligible strategy is under consideration.
+- **202 and 40/75b.** No fill-window warning. The newest 200 fills spanned 260.39 hours and the seven-day rolling minimum was 244.34 hours, well above 12. The current state and 99 retained snapshots across 30 dates showed zero open trades, below the trigger of 60 on three days. Recheck December 27.
+- **86b.** Seven days through December 20 at 14:00 UTC. With the Kalshi public data limit in force we used local outcomes and collector records plus public Gamma resolutions. Five series had market-wide records, 31 disagreements among 3,320 comparisons. HYPE had owned-window coverage only, BNB had no coverage. The registered universe covered 95 fills, with 3 fills in disagreeing windows losing $1.47. Four supplemental ZEC fills were analyzed separately. The registered under-three-minutes and within-five-basis-points group had 28 fills across eight UTC dates, +$6.59 after fees, +22.14¢ per contract with 95% interval +10.76¢ to +33.52¢. Spot distance was available for 64 of 95 fills. No filter change. Next Monday use `npm run leadlag:history` then `npm run leadlag:basis` after settlement. The latter generates a read-only input from the archive, uses local Kalshi outcomes and batches the external Gamma lookups.
+- **146b and 147b.** The reconstructed October 9 result after the 6¢ rule took effect was +$90.94 across 2,180.10 contracts, with a 95% interval of −0.32¢ to +8.67¢ per contract. The earlier order-book-only subset could not be recovered. The endgame source contained rounding artifacts and did not establish 100 qualifying observations. No exception or lower floor.
+- **145b and fade-v3.** Mean reversion had sufficient flow. Its October 9 strategy-specific interval and the comparison of excluded fade opportunities cannot be reconstructed. The September 30 fade ladder stop followed 101 trades losing $1.79 with the 80% interval crossing zero. The lifetime archive cannot supply missing attribution. Neither original test has a verified full verdict.
+- **177.** The retained book paths cover 190 mean-reversion trades. All 11 tested exit policies reduced the observed result, by 3.22¢ to 7.27¢ per contract. No exit change.
+- **240.** The legacy Polymarket lab is disabled. Surviving post-move longshots lost $3.01 on 122 settlements and favorites lost $5.01 on 120. Improvement orders lost $2.385 on 47 closes. The old join and reversion strategies had already retired. Close the old review without resetting this cohort. Modified padding or passive exits would be separate untested proposals.
+- **191, 110, 225 and 242.** [Historical IBKR results](IBKR-FOLLOWUP-2026-12-20.md) do not support live activation. The ForecastEx price history covers 808 days. Among 96 election races inside the 60-day horizon, the accuracy change was inconclusive. This review is separate from the new spot-first study.

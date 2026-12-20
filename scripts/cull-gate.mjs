@@ -12,21 +12,33 @@
  *
  *   node scripts/cull-gate.mjs                 # every recorded day
  *   node scripts/cull-gate.mjs 2026-09-12      # one day
+ *   node scripts/cull-gate.mjs --report        # atomic weekly data/cull-gate/report-YYYYMMDD.txt
+ *   node scripts/cull-gate.mjs --catchup       # separate manual report, --offline for saved results only
  *
  * READ THE SIGN CONVENTION BEFORE QUOTING A NUMBER: a positive mean means the cap COST us money by
  * discarding these markets. A negative mean means the cap protected us and should stay exactly as it is.
  */
-import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { needsSettleFetch, settledCacheEntry } from './lib/cull-cache.mjs'
+import { REPO } from './lib/repo-root.mjs'
+import { atomicWrite, loadCullCache, settleCulls } from './lib/cull-settlements.mjs'
 
 const DIR = process.env.CULL_DIR ?? join(process.env.APPDATA ?? '', 'oracle-trader', 'universe-culled')
-const KALSHI = 'https://api.elections.kalshi.com/trade-api/v2'
-const CACHE = join(DIR, 'settled-cache.json')
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-// Progress ticks go to stderr, and only on a console: the weekly task runs this under PowerShell's `*>`, which captures
-// stderr too (as NativeCommandError records), so a tick written anywhere would still land in the report (backlog 171).
-const tick = (s) => process.stderr.isTTY && process.stderr.write(s)
+const OUT = process.env.CULL_OUT ?? join(REPO, 'data', 'cull-gate')
+const CACHE = join(OUT, 'settled-cache.json')
+const args = process.argv.slice(2)
+const offline = args.includes('--offline'), scheduled = args.includes('--report'), catchup = args.includes('--catchup')
+const day = args.find(s => /^\d{4}-\d{2}-\d{2}$/.test(s))
+if (args.length !== Number(offline) + Number(scheduled) + Number(catchup) + Number(!!day) ||
+    (scheduled && (catchup || offline || day)) || (catchup && day)) {
+  throw Error('Usage: cull-gate.mjs [YYYY-MM-DD] [--offline] | --report | --catchup [--offline]')
+}
+const lines = []
+function print(line) {
+  console.log(line)
+  lines.push(line)
+}
+const tick = s => process.stderr.isTTY && process.stderr.write(s)
 
 /**
  * Entry rules, copied from the strategies' own configured bounds. Each returns the side it would buy, or
@@ -49,86 +61,6 @@ const RULES = {
   momentum: (mid) => (mid > 0.05 && mid < 0.95 ? 'YES' : null),
   // The band the fade rescue does NOT cover - the whole point of the audit finding.
   'mid-zone': (mid) => (mid >= 0.12 && mid <= 0.88 ? 'YES' : null)
-}
-
-function loadCache() {
-  try {
-    return existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, 'utf8')) : {}
-  } catch {
-    return {}
-  }
-}
-
-function saveCache(cache) {
-  try {
-    writeFileSync(CACHE, JSON.stringify(cache))
-  } catch {
-    /* best effort */
-  }
-}
-
-async function settle(ticker, cache) {
-  const c = cache[ticker]
-  // A blank result on a settled market can fill in later; re-check those for 24h, then let them rest.
-  if (c && typeof c === 'object' && c.blankAt !== undefined) {
-    if (Date.now() - c.blankAt < 24 * 3600_000) return { res: null, fetched: false }
-  } else if (c !== undefined) return { res: c, fetched: false }
-  try {
-    const r = await fetch(`${KALSHI}/markets/${encodeURIComponent(ticker)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(20_000) })
-    if (!r.ok) return { res: undefined, fetched: true }
-    const j = await r.json()
-    const st = j.market?.status
-    const res = j.market?.result
-    if (st !== 'settled' && st !== 'finalized') return { res: undefined, fetched: true }
-    if (res === 'yes' || res === 'no') cache[ticker] = res
-    else cache[ticker] = { blankAt: Date.now() }
-    return { res: res === 'yes' || res === 'no' ? res : null, fetched: true }
-  } catch {
-    return { res: undefined, fetched: true }
-  }
-}
-
-
-/**
- * One request per 50 tickers instead of one per ticker. 41k culled markets at 180 ms each is over two hours -
- * longer than the weekly task's own time limit, so the 2026-09-18 run was killed at 97% and wrote nothing,
- * and because the cache write sat below the loop it never existed and every run restarted from zero.
- * Batching the same read into ~800 requests is also far gentler on the endpoint the live trader shares,
- * and the cache is written per chunk so a killed run still hands its work to the next one.
- *
- * This does NOT replace the per-ticker settle() below it. Measured 2026-09-19: the batch endpoint silently
- * omits some tickers it has answers for - 8,079 of 38,754 came back absent here and every one of the eight
- * sampled resolved `finalized` with a result on `/markets/<ticker>`. The single-market loop is the recovery
- * path for those, and it is now the only place the run still spends real time.
- */
-async function prefillSettled(tickers, cache) {
-  // Dedup first: `due` carries one row per (day, ticker), so the same ticker recurs across day files.
-  const todo = [...new Set(tickers)].filter((t) => needsSettleFetch(cache[t]))
-  if (!todo.length) return
-  let done = 0
-  for (let i = 0; i < todo.length; i += 50) {
-    const chunk = todo.slice(i, i + 50)
-    try {
-      const r = await fetch(`${KALSHI}/markets?tickers=${encodeURIComponent(chunk.join(','))}&limit=1000`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) })
-      if (r.ok) {
-        const j = await r.json()
-        for (const m of j.markets ?? []) {
-          if (!m.ticker) continue
-          // An open market has no answer yet: settledCacheEntry returns undefined so a later run re-reads it.
-          const entry = settledCacheEntry(m)
-          if (entry !== undefined) cache[m.ticker] = entry
-        }
-      }
-    } catch {
-      /* a failed chunk stays uncached and is retried next run */
-    }
-    done += chunk.length
-    if ((i / 50) % 20 === 0) saveCache(cache)
-    tick(`  settling ${done}/${todo.length}\r`)
-    await sleep(180)
-  }
-  saveCache(cache)
-  tick('\n')
 }
 
 // ---- normal CDF / inverse, for the Wang-Transform fit below ----
@@ -200,49 +132,48 @@ function fitLambda(obs) {
   return { lambda: best, se: atBoundary ? NaN : se, atBoundary, n: obs.length, ll: bestLl, llZero: ll(0) }
 }
 
-const day = process.argv[2]
 const files = existsSync(DIR)
-  ? readdirSync(DIR).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f) && (!day || f === `${day}.jsonl`))
+  ? readdirSync(DIR).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f) && (!day || f === day + '.jsonl')).sort()
   : []
-if (files.length === 0) {
-  console.log(`no culled-market files in ${DIR}${day ? ` for ${day}` : ''}`)
-  process.exit(0)
-}
+if (!files.length) throw Error('No culled-market files in ' + DIR)
 
-// Dedup on (day, ticker): a restart re-records a market at a fresh quote, and the FIRST sighting is the one
-// whose quote we would actually have traded at.
+// Retain the first quote per UTC day and ticker, including across app restarts.
 const rows = new Map()
 for (const f of files) {
   for (const line of readFileSync(join(DIR, f), 'utf8').split('\n')) {
     if (!line.trim()) continue
-    try {
-      const r = JSON.parse(line)
-      const k = `${f.slice(0, 10)}|${r.ticker}`
-      if (!rows.has(k)) rows.set(k, r)
-    } catch {
-      /* skip a torn line */
-    }
+    const r = JSON.parse(line)
+    if (!r.ticker || !Number.isFinite(r.yb) || !Number.isFinite(r.ya)) throw Error('Invalid quote in ' + f)
+    const k = f.slice(0, 10) + '|' + r.ticker
+    if (!rows.has(k)) rows.set(k, { ...r, recordedDay: f.slice(0, 10) })
   }
 }
-console.log(`culled markets recorded: ${rows.size} (from ${files.length} day file(s))`)
-
-const cache = loadCache()
 const now = Date.now()
-// Only markets past their close have an answer; anything else is still open and says nothing yet.
-const due = [...rows.values()].filter((r) => r.close && Date.parse(r.close) < now)
-console.log(`past close and gradeable: ${due.length}\n`)
-
-await prefillSettled(due.map((r) => r.ticker), cache)
-
+const due = [...rows.values()].filter(r => r.close && Date.parse(r.close) < now)
+const cache = loadCullCache(join(DIR, 'settled-cache.json'), CACHE)
+print('Run ' + new Date(now).toISOString() + ' | ' + (scheduled ? 'weekly' : catchup ? 'manual catch-up' : 'interactive') + (offline ? ' | offline' : ''))
+print('Recorded dates: ' + files[0].slice(0, 10) + ' to ' + files.at(-1).slice(0, 10))
+print('culled markets recorded: ' + rows.size + ' (from ' + files.length + ' day file(s))')
+print('past close and gradeable: ' + due.length)
+if (!offline) {
+  mkdirSync(OUT, { recursive: true })
+  const lookups = await settleCulls(due.map(r => r.ticker), cache, CACHE, {
+    onProgress: ({ requests, missing }) => tick('  requests ' + requests + ', tickers remaining ' + missing + '\r')
+  })
+  print('Public lookups: ' + lookups.requestedTickers + ' distinct tickers, ' + lookups.requests + ' requests, ' + lookups.absent + ' absent')
+}
 const results = {}
 let settled = 0
-let n = 0
+const coverage = new Map()
+let lastCovered
 for (const r of due) {
-  const { res, fetched } = await settle(r.ticker, cache)
-  if (++n % 50 === 0) tick(`  ${n}/${due.length}\r`)
-  // Pace only when a request actually went out. Sleeping on cache hits and not on fetches had it backwards.
-  if (fetched) await sleep(180)
+  const res = cache[r.ticker]
+  const month = r.recordedDay.slice(0, 7)
+  if (!coverage.has(month)) coverage.set(month, { rows: 0, graded: 0 })
+  coverage.get(month).rows++
   if (res !== 'yes' && res !== 'no') continue
+  coverage.get(month).graded++
+  lastCovered = r.recordedDay
   settled++
   const mid = (r.yb + r.ya) / 2
   for (const [name, rule] of Object.entries(RULES)) {
@@ -269,10 +200,14 @@ for (const r of due) {
     g.byDay.set(dk, b)
   }
 }
-// Persist. Without this, every run re-fetches every settled market against the endpoint the live trader
-// shares - the grader's whole pacing discipline undone by a missing write.
-saveCache(cache)
-console.log(`settled with a result: ${settled}\n`)
+print('settled with a result: ' + settled)
+print('Past close without a binary result: ' + (due.length - settled) + ' (excluded)\n')
+if (!settled) throw Error('No graded observations. Report not published.')
+if (offline && settled < due.length) {
+  print('PARTIAL OFFLINE REPORT. Results below describe only the cached subset. Missing dates can bias every estimate.')
+}
+print('Last recording date with a result: ' + lastCovered)
+for (const [month, c] of coverage) print('  ' + month + '  ' + c.graded + '/' + c.rows + ' past-close observations graded')
 // ---- Wang-Transform calibration check (Yang, SSRN 6468338: lambda_hat = 0.187 for Kalshi) ----
 // Our calibratedYesRate() returns IDENTITY above 10c, i.e. asserts zero bias across 90% of the price range.
 // These rows already carry a quote and a settled outcome, so testing that assertion is free.
@@ -296,14 +231,14 @@ if (obs.length >= 200) {
   const fit = fitLambda(obs)
   const lo = fit.lambda - 1.96 * fit.se
   const hi = fit.lambda + 1.96 * fit.se
-  console.log('\n--- WANG-TRANSFORM CALIBRATION (descriptive; gates nothing) ---')
+  print('\n--- WANG-TRANSFORM CALIBRATION (descriptive; gates nothing) ---')
   if (fit.atBoundary || !Number.isFinite(fit.se)) {
-    console.log(`  n=${fit.n}  lambda_hat ${fit.lambda.toFixed(3)}  - ${fit.atBoundary ? 'AT THE GRID BOUNDARY: not a valid MLE, no interval' : 'flat likelihood: SE unavailable, no interval'}`)
+    print(`  n=${fit.n}  lambda_hat ${fit.lambda.toFixed(3)}  - ${fit.atBoundary ? 'AT THE GRID BOUNDARY: not a valid MLE, no interval' : 'flat likelihood: SE unavailable, no interval'}`)
   } else {
-    console.log(`  n=${fit.n}  lambda_hat ${fit.lambda.toFixed(3)}  95% [${lo.toFixed(3)}, ${hi.toFixed(3)}]`)
+    print(`  n=${fit.n}  lambda_hat ${fit.lambda.toFixed(3)}  95% [${lo.toFixed(3)}, ${hi.toFixed(3)}]`)
   }
-  console.log(`  published Kalshi estimate: 0.187 (Yang, SSRN 6468338, n=271,699)`)
-  console.log(`  our calibratedYesRate() implies lambda = 0 above 10c`)
+  print(`  published Kalshi estimate: 0.187 (Yang, SSRN 6468338, n=271,699)`)
+  print(`  our calibratedYesRate() implies lambda = 0 above 10c`)
   // The SE above is from the observed information and treats every market as independent. Markets that
   // settle on the same afternoon (one NCAAF slate) are not. The first real sample was n=333 on ONE day and
   // read "excludes 0: YES" - which is the one-cluster band that killed momentum, wearing a different hat.
@@ -312,44 +247,44 @@ if (obs.length >= 200) {
   const excludesZero = lo > 0 || hi < 0
   const excludesPaper = lo > 0.187 || hi < 0.187
   if (lambdaDays < MIN_DAYS_FOR_VERDICT) {
-    console.log(`  settlement days in this sample: ${lambdaDays} - under ${MIN_DAYS_FOR_VERDICT}, so the interval above is UNCLUSTERED and`)
-    console.log('  overconfident; no "excludes" verdict is read from it. The by-price table below is the honest part.')
+    print(`  settlement days in this sample: ${lambdaDays} - under ${MIN_DAYS_FOR_VERDICT}, so the interval above is UNCLUSTERED and`)
+    print('  overconfident; no "excludes" verdict is read from it. The by-price table below is the honest part.')
   } else {
-    console.log(`  settlement days: ${lambdaDays} (interval is still unclustered - read it as indicative)`)
-    console.log(`  excludes 0?     ${excludesZero ? 'YES - our identity assumption above 10c is WRONG in this population' : 'no - identity is not refuted here'}`)
-    console.log(`  excludes 0.187? ${excludesPaper ? "YES - our sample disagrees with the paper's magnitude" : "no - consistent with the paper"}`)
+    print(`  settlement days: ${lambdaDays} (interval is still unclustered - read it as indicative)`)
+    print(`  excludes 0?     ${excludesZero ? 'YES - our identity assumption above 10c is WRONG in this population' : 'no - identity is not refuted here'}`)
+    print(`  excludes 0.187? ${excludesPaper ? "YES - our sample disagrees with the paper's magnitude" : "no - consistent with the paper"}`)
   }
   // Realised frequency by price band: the assumption-free version of the same question.
-  console.log('\n  realised YES frequency by quoted price (no model):')
+  print('\n  realised YES frequency by quoted price (no model):')
   for (const [blo, bhi] of [[0.01, 0.1], [0.1, 0.25], [0.25, 0.45], [0.45, 0.55], [0.55, 0.75], [0.75, 0.9], [0.9, 0.99]]) {
     const sub = obs.filter((o) => o.p >= blo && o.p < bhi)
     if (sub.length < 20) {
-      console.log(`    ${blo.toFixed(2)}-${bhi.toFixed(2)}  n=${String(sub.length).padStart(5)}  (too thin to report)`)
+      print(`    ${blo.toFixed(2)}-${bhi.toFixed(2)}  n=${String(sub.length).padStart(5)}  (too thin to report)`)
       continue
     }
     const mp = sub.reduce((a, o) => a + o.p, 0) / sub.length
     const fr = sub.reduce((a, o) => a + o.y, 0) / sub.length
     const se = Math.sqrt((fr * (1 - fr)) / sub.length)
-    console.log(
+    print(
       `    ${blo.toFixed(2)}-${bhi.toFixed(2)}  n=${String(sub.length).padStart(5)}  mean price ${mp.toFixed(3)}  settled YES ${fr.toFixed(3)} +/- ${(1.96 * se).toFixed(3)}  gap ${((fr - mp) * 100).toFixed(1)}c`
     )
   }
-  console.log(`\n  (fitted only on two-sided books with spread <= ${(MAX_SPREAD_FOR_LAMBDA * 100).toFixed(0)}c - a mid with no bid behind it`)
-  console.log('  is not a price, and ignoring that produced a spurious lambda of 1.124 once already)')
-  console.log('\n  SAMPLE BIAS, stated rather than buried: these are markets the per-series anti-flood cap')
-  console.log('  DISCARDED - by construction not the top-3 by 24h volume in their series, so they skew')
-  console.log('  low-volume and wide-spread. Fine for asking whether a bias exists; NOT representative of')
-  console.log('  what we trade. And a positive lambda here is not an edge: the same number is produced by a')
-  console.log('  venue that mostly lists questions whose answer turns out to be no.')
+  print(`\n  (fitted only on two-sided books with spread <= ${(MAX_SPREAD_FOR_LAMBDA * 100).toFixed(0)}c - a mid with no bid behind it`)
+  print('  is not a price, and ignoring that produced a spurious lambda of 1.124 once already)')
+  print('\n  SAMPLE BIAS, stated rather than buried: these are markets the per-series anti-flood cap')
+  print('  DISCARDED - by construction not the top-3 by 24h volume in their series, so they skew')
+  print('  low-volume and wide-spread. Fine for asking whether a bias exists; NOT representative of')
+  print('  what we trade. And a positive lambda here is not an edge: the same number is produced by a')
+  print('  venue that mostly lists questions whose answer turns out to be no.')
 } else {
-  console.log(`\nWang-Transform calibration: ${obs.length} settled quotes so far, need 200+`)
+  print(`\nWang-Transform calibration: ${obs.length} settled quotes so far, need 200+`)
 }
 
 
-console.log(['rule'.padEnd(16), 'n'.padStart(6), 'win%'.padStart(7), 'mean c'.padStart(10), '95% lo'.padStart(10), '95% hi'.padStart(10)].join(' '))
+print(['rule'.padEnd(16), 'n'.padStart(6), 'win%'.padStart(7), 'mean c'.padStart(10), '95% lo'.padStart(10), '95% hi'.padStart(10)].join(' '))
 for (const [name, g] of Object.entries(results)) {
   if (g.n < 2) {
-    console.log([name.padEnd(16), String(g.n).padStart(6), '-'.padStart(7), '-'.padStart(10), '-'.padStart(10), '-'.padStart(10)].join(' '))
+    print([name.padEnd(16), String(g.n).padStart(6), '-'.padStart(7), '-'.padStart(10), '-'.padStart(10), '-'.padStart(10)].join(' '))
     continue
   }
   const mean = g.net / g.n
@@ -373,7 +308,7 @@ for (const [name, g] of Object.entries(results)) {
         ? '  <-- the cap is PROTECTING us'
         : ''
   const showBand = g.n >= 2 && se > 0
-  console.log(
+  print(
     [
       name.padEnd(16),
       String(g.n).padStart(6),
@@ -384,6 +319,13 @@ for (const [name, g] of Object.entries(results)) {
     ].join(' ') + verdict
   )
 }
-console.log('\nPositive mean = the cap discarded winners. Negative = it protected the account.')
-console.log('These are POPULATION results on the discarded set, not a signal backtest: a positive band says')
-console.log('"wire the real signal at this band and measure properly", not "this is what we would have made".')
+print('\nPositive mean = the cap discarded winners. Negative = it protected the account.')
+print('These are POPULATION results on the discarded set, not a signal backtest: a positive band says')
+print('"wire the real signal at this band and measure properly", not "this is what we would have made".')
+
+// Keep ad hoc catch-ups distinct so they cannot clear a stale weekly-job warning.
+if (scheduled || catchup) {
+  const stamp = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replaceAll('-', '')
+  mkdirSync(OUT, { recursive: true })
+  atomicWrite(join(OUT, (scheduled ? 'report-' : 'catchup-') + stamp + '.txt'), lines.join('\n') + '\n')
+}

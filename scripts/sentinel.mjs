@@ -31,7 +31,7 @@ import net from 'node:net'
 import { TASK_WATCH, isStale } from './lib/task-watch.mjs'
 import { WATCHED_KEYS, WEBHOOK_CACHE, configLoss, fingerprint, isDefaultedConfig, newQuarantines, resolveWebhook } from './lib/config-watch.mjs'
 import { killState } from './lib/kill-state.mjs'
-import { checkRuntime, probeStatus, shouldReviveStatus } from './lib/health-watch.mjs'
+import { activeRouterUsage, checkRuntime, probeStatus, shouldReviveStatus } from './lib/health-watch.mjs'
 import { recorderPids } from './recorder-lock.mjs'
 import { REPO } from './lib/repo-root.mjs'
 
@@ -487,9 +487,8 @@ if (!taskExists('OracleTrader-Maintenance')) {
 // ------------------------------------------------------------------ 2. nightly review
 const latest = readJson(path.join(UD, 'reviews/latest.json'), undefined)
 if (latest?.date === today && latest.error) {
-  const plansFailed = String(latest.error).split(' | ').length
   const key = `review-failed:${today}`
-  if ((latest.attempts ?? 1) >= 3 || plansFailed >= 3) add(key, 'repair', `Nightly review failed (${latest.attempts ?? 1} attempt(s), ${plansFailed} model(s) refused)`, latest.error)
+  if ((latest.attempts ?? 1) >= 3) add(key, 'notify', 'Gemini operations report unavailable after three attempts. No paid fallback.', latest.error)
   else add(key, 'notify', `Nightly review attempt ${latest.attempts ?? 1} failed; the app retries in 2 h`, latest.error)
 } else if (new Date(now).getUTCHours() >= 9 && (!latest || latest.date < today)) {
   add(`review-missing:${today}`, 'repair', 'No nightly review record for today after 09:00 UTC', `latest.json date ${latest?.date ?? 'none'}`)
@@ -649,13 +648,15 @@ for (const [name, t] of Object.entries(tasks)) {
   if (Number.isFinite(code) && ![0, 267009, 267011, 267014].includes(code)) add(`task:${name}`, 'notify', `${name} last result ${t.lastResult}`, JSON.stringify(t))
 }
 let credits
+const routerActive = activeRouterUsage(UD, now)
 try {
   const key = process.env.OPENROUTER_API_KEY?.trim()
-  if (key) {
-    const r = await fetch('https://openrouter.ai/api/v1/credits', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) })
+  if (key && routerActive) {
+    const r = await fetch('https://openrouter.ai/api/v1/credits', { headers: { Authorization: `Bearer ${key}` }, redirect:'error', signal: AbortSignal.timeout(15_000) })
+    if (!r.ok) throw Error('Credit check HTTP ' + r.status)
     const j = await r.json()
     credits = j.data ? Math.round((j.data.total_credits - j.data.total_usage) * 100) / 100 : undefined
-    if (credits !== undefined && credits < 15) add('openrouter-low', 'notify', `OpenRouter credit low: $${credits}`, 'the operator: top up at openrouter.ai/settings/credits; the review and hunches fall back to Ollama meanwhile.')
+    if (credits !== undefined && credits < 15) add('openrouter-low', 'notify', `OpenRouter credit low: $${credits}`, 'A feature outside nightly review used OpenRouter in the past week. Check model-usage before spending more.')
   }
 } catch (e) {
   add('openrouter-unreachable', 'notify', 'OpenRouter credit check failed', String(e).slice(0, 200))
@@ -667,7 +668,7 @@ try {
 } catch {
   ollama = 'down'
 }
-if (ollama !== 'up') add('ollama-down', 'notify', `Ollama ${ollama}`, 'The review, critic and hunches fall back to OpenRouter/DeepSeek; restart Ollama when convenient.')
+if (ollama !== 'up') add('ollama-down', 'notify', `Ollama ${ollama}`, 'Check local model availability for features using Ollama. Nightly reviews use Gemini only.')
 // IB Gateway: the IBKR lab needs it and nothing watched it (23,066 "Gateway API not available" warnings from
 // 2026-09-17 to 09-22; the operator found it down by looking). A logged-out or closed gateway does not listen, so
 // a bare TCP connect answers the question. Two consecutive down ticks before paging, so the gateway's own nightly
@@ -841,6 +842,7 @@ const summary = {
   ladderTickAgeMin: ladder.lastRunAt ? ageMin(ladder.lastRunAt) : null,
   review: latest ? { date: latest.date, error: latest.error ? String(latest.error).slice(0, 120) : null, attempts: latest.attempts } : null,
   openrouterCredit: credits ?? null,
+  routerActive,
   ollama,
   gateway,
   statusPage,

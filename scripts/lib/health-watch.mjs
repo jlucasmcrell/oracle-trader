@@ -79,3 +79,23 @@ export async function probeStatus(request = fetch, now = Date.now()) {
 export function shouldReviveStatus(probe, pids, last, now) {
   return probe === 'absent' && Array.isArray(pids) && !pids.length && now - last >= 30*MIN
 }
+
+// Low credit is actionable only if a remaining feature used the router. Old
+// nightly-review rows do not establish demand after the switch to Gemini.
+export function activeRouterUsage(dir, now) {
+  const since = now - 7 * 86400_000
+  for (let i=0; i<=7; i++) {
+    const day = new Date(now - i*86400_000).toISOString().slice(0,10)
+    const file = path.join(dir,'model-usage',day+'.jsonl')
+    try {
+      for (const line of fs.readFileSync(file,'utf8').split('\n')) {
+        if (!line.trim()) continue
+        const r = JSON.parse(line)
+        if (r.providerHost === 'openrouter.ai' && r.caller !== 'nightly-review' && r.timestamp >= since) return true
+      }
+    } catch (e) {
+      if (e.code !== 'ENOENT') return true // keep credit monitoring if data is unreadable
+    }
+  }
+  return false
+}

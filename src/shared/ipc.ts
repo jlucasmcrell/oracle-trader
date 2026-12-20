@@ -393,13 +393,13 @@ export interface AutoTraderConfig {
   // ---- automation ----
   /** Promotion ladder: evaluate each strategy's pre-registered gate on a timer and move it between stages itself. */
   ladderEnabled?: boolean
-  /** Nightly LLM strategy review (files under userData/reviews). */
+  /** Report-only Gemini operations summary (files under userData/reviews). */
   nightlyReviewEnabled?: boolean
   /** UTC hour after which the day's review runs (default 6). */
   nightlyReviewHourUtc?: number
-  /** Let the review apply bounded numeric parameter changes to NON-live strategies. */
+  /** Legacy field. Report-only reviews cannot change any settings. */
   reviewAutoApplyParams?: boolean
-  /** Also allow the review's bounded parameter changes on LIVE strategies (default true since 2026-09-06). */
+  /** Legacy field ignored by the Gemini operations report. */
   reviewAutoApplyLive?: boolean
   /**
    * 'trade-small' (default): every tested strategy goes to tiny-live real-money

@@ -4,8 +4,7 @@ import type { AutoSignal, AutoTraderConfig } from '../../shared/ipc'
 import type { OrderBook, VenueMarket } from '../../shared/types'
 import { buildCandidatePacket } from './candidatePacket'
 import { callCritic } from './openRouterClient'
-import { REVIEW_GEMINI } from './nightlyReview'
-import { geminiKey } from './gemini'
+import { GEMINI, geminiKey } from './gemini'
 import { adjudicate } from './adjudicator'
 import { IntelligenceAuditStore } from './auditStore'
 import type { IntelligenceReview } from './types'
@@ -93,7 +92,7 @@ export class OracleIntelligenceEngine {
       try{
         const gkey=geminiKey()
         if(!gkey) throw new Error('no GEMINI_API_KEY configured')
-        called=await callCritic({baseUrl:REVIEW_GEMINI.base,apiKey:gkey,models:REVIEW_GEMINI.models,timeoutMs:60_000,caller},packet)
+        called=await callCritic({baseUrl:GEMINI.base,apiKey:gkey,models:GEMINI.models,timeoutMs:60_000,caller},packet)
       }catch(e){
         if(!apiKey) throw e
         // The free path has NEVER served a review — 0 of 1,025 in the recorded history — because Ollama's

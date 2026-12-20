@@ -692,10 +692,11 @@ app.whenReady().then(async () => {
   setTimeout(() => void reads.tick(Date.now()), 5 * 60_000)
   setInterval(() => void reads.tick(Date.now()), 60 * 60_000)
 
-  // Nightly LLM strategy review: checked hourly, runs once per UTC day after
-  // the configured hour; files under userData/reviews; applies only bounded
-  // numeric parameters of non-live strategies.
-  const review = new NightlyReview(engine, autoTrader, miniAutos, ladder, app.getPath('userData'))
+  // Only scheduling and notification configuration. The model gets operational labels only.
+  const review = new NightlyReview(() => {
+    const { nightlyReviewEnabled, nightlyReviewHourUtc, alertWebhookUrl } = autoTrader.getConfig()
+    return { nightlyReviewEnabled, nightlyReviewHourUtc, alertWebhookUrl }
+  }, app.getPath('userData'))
   setTimeout(() => void review.runIfDue(), 10 * 60_000)
   setInterval(() => void review.runIfDue(), 60 * 60_000)
 

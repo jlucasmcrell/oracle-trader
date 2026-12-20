@@ -2,10 +2,13 @@
 
 ## 2026-12-20 follow-up
 
+- **Operations update after 09:15 ET.** Nightly reviews now send seven status labels to Gemini with no paid fallback. Reports cannot change settings. The corrected Friday action and three disabled tasks were verified after the operator applied the changes. The manual catch-up is partial. The next successful scheduled CullGate report is still needed.
+- **271 follow-up.** Reviewed the remaining 14 items. Eleven were resolved, superseded or closed with explicit limitations. Recheck 86b on December 21 and 202 and 40/75b on December 27. The [operations record](OPERATIONS-2026-12-20.md) covers 1, 202, 40/75b, 86b, 146b, 147b, 145b, fade-v3, 177 and 240. The [IBKR record](IBKR-FOLLOWUP-2026-12-20.md) covers 191, 110, 225 and 242. Among 96 races within 60 days, the interval for the change in Brier score included zero. Keep the calibration study off live money.
+
 - **268** closed. The 66 matched US outcomes agreed. The next changed quote reduced the retrospective K15 mean from +8.08¢ to +0.28¢. A new paper execution trial opens December 21 and is sealed until February 19.
 - **269** implemented. Sentinel now probes the status page, monitors venue and scan times, weekly output, backup integrity and study health. It may revive a missing local page only after confirming the process is absent.
 - **270** The old grader maintenance issues still apply on rerun. The closed LateGame and NewMarkets tasks are excluded from stale-job revival. The operator still controls the administrative tasks.
-- **271** Reviewed the 21 historical reminders. Closed the two app decisions, the delivered markout report, the expired election registration, retired Metaculus and market-maker studies, and the superseded coin action. The remaining 14 stay visible. See [deployment notes](OPERATIONS-2026-12-20.md) for evidence and follow-ups.
+- **271** The first pass through 21 historical reminders closed the two app decisions, the delivered markout report, the expired election registration, retired Metaculus and market-maker studies, and the superseded coin action. The second pass is recorded above.
 - Registered the [Kalshi smaller-cap comparison](PREREGISTERED-leadlag-size-comparison.md), [US paper execution](PREREGISTERED-polyus-k15-execution.md) and [IBKR paper recovery](PREREGISTERED-ibkr-spot-recovery.md). The [profit report](PROFIT-REPORT.md) resolves the $3.12 difference in US funding. No new live strategy or change to the trading configuration.
 
 # Open now (kept current; the numbered history below is the record)

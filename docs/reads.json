@@ -71,7 +71,8 @@
    "how": "venue ledger, orderbook rows only (python scripts/venue-pnl.py on fresh read-only dumps)",
    "rule": "backlog 146b: >= 60 settled contracts over >= 5 days; upper bound < 0 -> revert leadLagMinDislocationCents to 4; starved at 2026-10-02 -> report to the operator",
    "action": "config leadLagMinDislocationCents",
-   "note": "2026-10-02 READ on the venue ledger: INCONCLUSIVE for the second time, the floor stays at 6c, and the starvation clause does NOT apply. scripts/backtests/leadlag_gap_floor_read.py on the 11:00Z read-only dump: 1,099 contracts over 15 day-clusters since the 09-18 19:50Z registration, net $59.95, +5.45c/contract, day-clustered 95% [-0.19c, +11.09c]. The sample rule (>=60 contracts, >=5 clusters) is MET five times over, so 'starved at 2026-10-02 -> report to the operator' is NOT triggered: the cohort is well fed and simply undecided, which is a different finding and needs nothing from the operator. Upper bound is not below zero, so no revert to 4c; lower bound is 0.19c short of proving the floor earns. Note the band tightened a lot since the 09-23 read (221 contracts, +2.29c, [-9.65, +14.24]) and the mean rose: five times the sample, a third of the width. The spread is still cluster-driven - 09-27 is +19.73c on 162 contracts against -10.89c on 09-28 - so one more week should decide it either way. Re-read 2026-10-09 (a week, not a day: the band moves on clusters, not on contracts)."
+   "note": "2026-10-02 READ on the venue ledger: INCONCLUSIVE for the second time, the floor stays at 6c, and the starvation clause does NOT apply. scripts/backtests/leadlag_gap_floor_read.py on the 11:00Z read-only dump: 1,099 contracts over 15 day-clusters since the 09-18 19:50Z registration, net $59.95, +5.45c/contract, day-clustered 95% [-0.19c, +11.09c]. The sample rule (>=60 contracts, >=5 clusters) is MET five times over, so 'starved at 2026-10-02 -> report to the operator' is NOT triggered: the cohort is well fed and simply undecided, which is a different finding and needs nothing from the operator. Upper bound is not below zero, so no revert to 4c; lower bound is 0.19c short of proving the floor earns. Note the band tightened a lot since the 09-23 read (221 contracts, +2.29c, [-9.65, +14.24]) and the mean rose: five times the sample, a third of the width. The spread is still cluster-driven - 09-27 is +19.73c on 162 contracts against -10.89c on 09-28 - so one more week should decide it either way. Re-read 2026-10-09 (a week, not a day: the band moves on clusters, not on contracts). Reviewed 2026-12-20. October 9 follow-up reconstructed. 2180.10 contracts since registration, 95% interval -0.32 to +8.67 cents. Order-book tags incomplete. Inconclusive. Keep 6 cents.",
+   "done": "2026-12-20"
   },
   {
    "id": "144a",
@@ -98,7 +99,8 @@
    "how": "grade leadlag-cadence-shadow.jsonl rows with a gap under 6c and under 3 minutes left",
    "rule": "backlog 147b: positive at 95% over >= 100 contracts-equivalent -> register",
    "action": "registration only; otherwise the 6c floor stays alone",
-   "note": "2026-10-02 READ: NOT YET on the registered source, and the registered source is now provably frozen - this is the Metaculus shape (BACKLOG 256) and the next read should decide whether to retire it. scripts/backtests/leadlag_endgame_read.py on the 11:00Z dump. REGISTERED SOURCE leadlag-cadence-shadow.jsonl, sub-6c raw gaps, 635 graded: endgame (<3 min left) n=82 over 6 day-clusters, +2.41c, 95% [-11.31, +16.13] - under the 100 bar, as on 09-25 (n=53). Measured today, the reason it will stay under it: the file is written only inside the dislocation branch and only when the gap clears the fee, so with the floor at 6c it has gained just 17 raw-sub-6c rows in the 14 days since the registration (~1.2/day, and only a fraction of those land in the last 3 minutes of a window). At that rate the 18 missing endgame contracts-equivalent are months away, and they can only arrive if the 6c floor is lowered - i.e. the read cannot be answered by its own source while the rule it is testing is in force. CORROBORATION leadlag-quotes-shadow.jsonl (every observed sub-6c gap that clears its fee) already clears the bar twice over and answers it decisively in the NEGATIVE: endgame n=220 over 11 day-clusters, -15.07c, 95% [-21.65, -8.50]; rest -4.85c [-11.57, +1.88]. So the exception is not merely unproven, it is contraindicated by the only instrument that can see the orderbook era. Nothing registered, no config touched, the 6c floor stays alone. Next read 2026-10-16 with ONE decision on the table: retire 147b on the corroboration evidence (BACKLOG 265), or write a new pre-registration naming leadlag-quotes-shadow.jsonl as the source of record. Do NOT simply re-report 'n=82, under the bar' again."
+   "note": "2026-10-02 READ: NOT YET on the registered source, and the registered source is now provably frozen - this is the Metaculus shape (BACKLOG 256) and the next read should decide whether to retire it. scripts/backtests/leadlag_endgame_read.py on the 11:00Z dump. REGISTERED SOURCE leadlag-cadence-shadow.jsonl, sub-6c raw gaps, 635 graded: endgame (<3 min left) n=82 over 6 day-clusters, +2.41c, 95% [-11.31, +16.13] - under the 100 bar, as on 09-25 (n=53). Measured today, the reason it will stay under it: the file is written only inside the dislocation branch and only when the gap clears the fee, so with the floor at 6c it has gained just 17 raw-sub-6c rows in the 14 days since the registration (~1.2/day, and only a fraction of those land in the last 3 minutes of a window). At that rate the 18 missing endgame contracts-equivalent are months away, and they can only arrive if the 6c floor is lowered - i.e. the read cannot be answered by its own source while the rule it is testing is in force. CORROBORATION leadlag-quotes-shadow.jsonl (every observed sub-6c gap that clears its fee) already clears the bar twice over and answers it decisively in the NEGATIVE: endgame n=220 over 11 day-clusters, -15.07c, 95% [-21.65, -8.50]; rest -4.85c [-11.57, +1.88]. So the exception is not merely unproven, it is contraindicated by the only instrument that can see the orderbook era. Nothing registered, no config touched, the 6c floor stays alone. Next read 2026-10-16 with ONE decision on the table: retire 147b on the corroboration evidence (BACKLOG 265), or write a new pre-registration naming leadlag-quotes-shadow.jsonl as the source of record. Do NOT simply re-report 'n=82, under the bar' again. Reviewed 2026-12-20. Unusable historical source. Six apparent sub-6-cent rows in the October archive were rounding artifacts. No evidence of the required sample. Retire this source without changing the floor.",
+   "done": "2026-12-20"
   },
   {
    "id": "149",
@@ -203,7 +205,8 @@
    "how": "ibkr-lab status gateBlockers",
    "rule": "lab gate: 15 sampled losses or 250 closes",
    "action": "if it qualifies -> backlog 110",
-   "note": "2026-10-01: the gate is NOT reached and the reason changed - fade's current-rule cohort is EMPTY, not short. IBKR_RULES_SINCE moved from 2026-09-17T07:31:43Z to 2026-09-29T11:10:00Z on 09-29 (section 173(b): every weather arm now prices off weatherForecast.forecastSigma, so the cohort had to reset), and status() counts only trades with openedAt >= that stamp. So fade reads 0/30 closed, 0/10 events, 0/3 day-clusters, 0/15 losses sampled, lower bound unavailable - against 21/30 closed and -0.32c on 09-26. Not a defect and not a regression: the whole lab has 10 closed trades in the current cohort (spot-first 7, convergence 2, settle-control 1) because the hold-to-settlement arms' 82 open positions have not settled yet; fade holds 12, of which 2 were opened after the reset, earliest expiry 2026-10-01 and latest 2026-11-06. The lab itself is healthy: 28,623 scans, lastScanAt 11:07:10Z, lastError empty. Measured with the new scripts/ibkr-lab-gate.ts, which replays ibkrLab.ts:95-137 on ibkr-lab.json read-only and imports every threshold from source rather than copying it - written today because this registration says 'ibkr-lab status gateBlockers' and no such CLI existed. Daily re-reading at 0 closed is noise: next read 2026-10-08, by which time the November election contracts are still open but the daily weather and crypto arms will have rebuilt a cohort."
+   "note": "2026-10-01: the gate is NOT reached and the reason changed - fade's current-rule cohort is EMPTY, not short. IBKR_RULES_SINCE moved from 2026-09-17T07:31:43Z to 2026-09-29T11:10:00Z on 09-29 (section 173(b): every weather arm now prices off weatherForecast.forecastSigma, so the cohort had to reset), and status() counts only trades with openedAt >= that stamp. So fade reads 0/30 closed, 0/10 events, 0/3 day-clusters, 0/15 losses sampled, lower bound unavailable - against 21/30 closed and -0.32c on 09-26. Not a defect and not a regression: the whole lab has 10 closed trades in the current cohort (spot-first 7, convergence 2, settle-control 1) because the hold-to-settlement arms' 82 open positions have not settled yet; fade holds 12, of which 2 were opened after the reset, earliest expiry 2026-10-01 and latest 2026-11-06. The lab itself is healthy: 28,623 scans, lastScanAt 11:07:10Z, lastError empty. Measured with the new scripts/ibkr-lab-gate.ts, which replays ibkrLab.ts:95-137 on ibkr-lab.json read-only and imports every threshold from source rather than copying it - written today because this registration says 'ibkr-lab status gateBlockers' and no such CLI existed. Daily re-reading at 0 closed is noise: next read 2026-10-08, by which time the November election contracts are still open but the daily weather and crypto arms will have rebuilt a cohort. Reviewed 2026-12-20. Recovered lab fade had 61 closes and only three losses, lower bound negative. Historical check closed. No promotion.",
+   "done": "2026-12-20"
   },
   {
    "id": "2",
@@ -216,21 +219,21 @@
   },
   {
    "id": "202",
-   "due": "2026-10-04",
+   "due": "2026-12-27",
    "what": "A maker slice can be lost to the 200-fill window",
    "how": "main.log 'fill window too short' warnings",
    "rule": "backlog 202",
    "action": "reproduce, then widen the window or compare share counts",
-   "note": "2026-09-27: READ PERFORMED - NOT REPRODUCIBLE, and the reason it was not reproducible was itself a defect, now fixed (section 171). Zero 'fill window too short' lines exist in the whole 54 MB log and the string is present at autoTrader.ts:3607, so either the window was wide enough or the guard was blind. Both. The branch order tested 'filledTotal <= 0.005 -> autoexpired' BEFORE 'filledTotal < promoted -> warn', so the case the audit actually described - the window missing the order entirely, filledTotal 0 against a promoted slice - was reported as an ordinary unfilled expiry and logged nothing; only a PARTIAL miss could ever warn. Fixed with one exported pure classifier, pendingFillOutcome(filledTotal, promoted) -> promote|window-short|expired|none, window-short tested first; one input changes verdict and the fourth value keeps a fully-promoted order from emitting a spurious autoexpired. Six-case assertion in review-fixes. THE WINDOW WAS NOT WIDENED, on measurement: the newest 200 fills span at least 26 h over the last seven days (median 58 h, whole-month minimum 5.75 h) against a p99 filled-order lifetime of 6.8 h (max 23.8 h), and 0 of 3,374 filled orders are part-filled with size remaining; the account averages about 127 fills a day (3,814 over 30 days), not the 356-687 the old comment assumed. New trigger (the old one could not fire): the first 'fill window too short' warning, which is now reachable, OR a maintenance run measuring the newest-200-fills span below 12 h - then widen the fetch. Due is a weekly re-measure of that span, not a pending read."
+   "note": "2026-09-27: READ PERFORMED - NOT REPRODUCIBLE, and the reason it was not reproducible was itself a defect, now fixed (section 171). Zero 'fill window too short' lines exist in the whole 54 MB log and the string is present at autoTrader.ts:3607, so either the window was wide enough or the guard was blind. Both. The branch order tested 'filledTotal <= 0.005 -> autoexpired' BEFORE 'filledTotal < promoted -> warn', so the case the audit actually described - the window missing the order entirely, filledTotal 0 against a promoted slice - was reported as an ordinary unfilled expiry and logged nothing; only a PARTIAL miss could ever warn. Fixed with one exported pure classifier, pendingFillOutcome(filledTotal, promoted) -> promote|window-short|expired|none, window-short tested first; one input changes verdict and the fourth value keeps a fully-promoted order from emitting a spurious autoexpired. Six-case assertion in review-fixes. THE WINDOW WAS NOT WIDENED, on measurement: the newest 200 fills span at least 26 h over the last seven days (median 58 h, whole-month minimum 5.75 h) against a p99 filled-order lifetime of 6.8 h (max 23.8 h), and 0 of 3,374 filled orders are part-filled with size remaining; the account averages about 127 fills a day (3,814 over 30 days), not the 356-687 the old comment assumed. New trigger (the old one could not fire): the first 'fill window too short' warning, which is now reachable, OR a maintenance run measuring the newest-200-fills span below 12 h - then widen the fetch. Due is a weekly re-measure of that span, not a pending read. Reviewed 2026-12-20. Newest 200 span 260.39 hours, trailing weekly minimum 244.34 hours. No window warning. Continue weekly monitoring and investigate any warning promptly."
   },
   {
    "id": "86b",
-   "due": "2026-10-05",
+   "due": "2026-12-21",
    "what": "Weekly lead-lag basis (Mondays)",
-   "how": "leadlag_settlement_basis.py <dump> 7 and leadlag_basis_cells.py",
+   "how": "Refresh settled outcomes with npm run leadlag:history, then npm run leadlag:basis. Verify input coverage. See OPERATIONS-2026-12-20.md.",
    "rule": "backlog 86b: build a gate only if a cell's day-clustered upper band is below zero over >= 7 days",
    "action": "then move due to the next Monday",
-   "note": "2026-09-28: PERFORMED IN FULL, NO GATE. leadlag_settlement_basis.py 7 walked 4,648 matched 15-minute windows on both venues' public results: Kalshi's CF Benchmarks 60 s average and Polymarket's Chainlink 60 s TWAP disagree on 47 windows, 1.01% (BNB 12 and HYPE 14 worst, ETH 2 best), and every disagreeing window landed within 4.6 bp of the strike, most inside 1 bp. leadlag_basis_cells.py on the registered cell: mtc<3 & dist<5bp - 7 days, 105 fills, mean +2.11c/contract, day-clustered CI95 [-7.35, +11.57] -> NO GATE (upper band >= 0), and the near-strike cell is the wrong SIGN for a gate, being net positive. Same on mtc<2 & dist<5bp (+0.86c [-9.34, +11.05]) and on all 367 matched fills (+1.42c [-7.08, +9.92]). Carried separately as BACKLOG 255: OUR fills disagree five times as often as the market at large - 13 of 259 windows (5.0%) against the 1.01% base rate - and all 13 settled worthless, about -$8.69 including fees against the arm's +$37-46 over the same window. Next Monday 2026-10-05; budget ~25 min of API paging for the basis run."
+   "note": "2026-09-28: PERFORMED IN FULL, NO GATE. leadlag_settlement_basis.py 7 walked 4,648 matched 15-minute windows on both venues' public results: Kalshi's CF Benchmarks 60 s average and Polymarket's Chainlink 60 s TWAP disagree on 47 windows, 1.01% (BNB 12 and HYPE 14 worst, ETH 2 best), and every disagreeing window landed within 4.6 bp of the strike, most inside 1 bp. leadlag_basis_cells.py on the registered cell: mtc<3 & dist<5bp - 7 days, 105 fills, mean +2.11c/contract, day-clustered CI95 [-7.35, +11.57] -> NO GATE (upper band >= 0), and the near-strike cell is the wrong SIGN for a gate, being net positive. Same on mtc<2 & dist<5bp (+0.86c [-9.34, +11.05]) and on all 367 matched fills (+1.42c [-7.08, +9.92]). Carried separately as BACKLOG 255: OUR fills disagree five times as often as the market at large - 13 of 259 windows (5.0%) against the 1.01% base rate - and all 13 settled worthless, about -$8.69 including fees against the arm's +$37-46 over the same window. Next Monday 2026-10-05; budget ~25 min of API paging for the basis run. Reviewed 2026-12-20. Seven-day read ending Dec 20 14:00 UTC. Registered near-close, near-strike group +22.14 cents on 28 fills over eight UTC dates, CI95 [+10.76,+33.52]. No filter. Preserve Monday schedule."
   },
   {
    "id": "221",
@@ -259,7 +262,8 @@
    "how": "python scripts/stop-analysis.py",
    "rule": "backlog 177: adopt only if it beats holding by more than its own day-clustered SE over >= 40 trades and >= 5 days, in shadow first",
    "action": "report",
-   "note": "2026-10-03 READ PERFORMED, REPORT ONLY, NOTHING ADOPTED - and for fade the answer is decisive rather than merely short. scripts/stop-analysis.py over 386 paired trades / 364 markets / 35 book files: FADE, the only cohort past the bar (110 settled with a >=5-snapshot book path, 103W/7L, hold-to-settlement +2.63c/contract, mean entry 94c), is beaten by holding under EVERY one of the eleven rules tested - stops cost 6.36c to 8.06c/contract and takes cost 0.08c to 2.16c, so there is no threshold anywhere on the grid that helps. The mechanism is in the table and is not a sampling artefact: only 1 of 7 losers was ever up 3c at the bid and none was ever up 5c (so a take-profit cannot rescue a loser), while 58 of 103 winners were ever DOWN 5c, 31 down 10c and 17 down 20c (so a stop sells winners). MEAN-REVERSION (14 with a book path, +25.32c held) is the same shape harder - 9 of its 10 winners went 10c against it first and every rule loses 4.4c to 31.9c - but is under the 40-trade bar. MOMENTUM (28) shows the only positives on the board (stop 5c +1.30c, take 8c +4.25c) and is both under the bar and a disabled arm whose own hold-to-settlement is -6.52c; fitting an exit to it would be fitting an exit to a losing arm on 28 observations. CONSENSUS 7. Nothing is registered and no exit rule exists to shadow: the registered bar is 'beats holding by more than its own day-clustered SE over >= 40 trades and >= 5 days' and no arm clears even the first clause in the right direction. Moved to 2026-11-03 rather than closed: the one thing that could change the answer is mean-reversion or rest-pattern reaching 40 book-path settlements, and at roughly one or two a day that is weeks away, not days."
+   "note": "2026-10-03 READ PERFORMED, REPORT ONLY, NOTHING ADOPTED - and for fade the answer is decisive rather than merely short. scripts/stop-analysis.py over 386 paired trades / 364 markets / 35 book files: FADE, the only cohort past the bar (110 settled with a >=5-snapshot book path, 103W/7L, hold-to-settlement +2.63c/contract, mean entry 94c), is beaten by holding under EVERY one of the eleven rules tested - stops cost 6.36c to 8.06c/contract and takes cost 0.08c to 2.16c, so there is no threshold anywhere on the grid that helps. The mechanism is in the table and is not a sampling artefact: only 1 of 7 losers was ever up 3c at the bid and none was ever up 5c (so a take-profit cannot rescue a loser), while 58 of 103 winners were ever DOWN 5c, 31 down 10c and 17 down 20c (so a stop sells winners). MEAN-REVERSION (14 with a book path, +25.32c held) is the same shape harder - 9 of its 10 winners went 10c against it first and every rule loses 4.4c to 31.9c - but is under the 40-trade bar. MOMENTUM (28) shows the only positives on the board (stop 5c +1.30c, take 8c +4.25c) and is both under the bar and a disabled arm whose own hold-to-settlement is -6.52c; fitting an exit to it would be fitting an exit to a losing arm on 28 observations. CONSENSUS 7. Nothing is registered and no exit rule exists to shadow: the registered bar is 'beats holding by more than its own day-clustered SE over >= 40 trades and >= 5 days' and no arm clears even the first clause in the right direction. Moved to 2026-11-03 rather than closed: the one thing that could change the answer is mean-reversion or rest-pattern reaching 40 book-path settlements, and at roughly one or two a day that is weeks away, not days. Reviewed 2026-12-20. Report only. All eleven exit rules underperformed holding on 190 qualifying mean-reversion book paths. No exit change. See OPERATIONS-2026-12-20.md.",
+   "done": "2026-12-20"
   },
   {
    "id": "240",
@@ -267,7 +271,9 @@
    "what": "Polymarket paper lab: re-seat the kept arms",
    "how": "backlog 240",
    "rule": "four re-seats in one cohort reset",
-   "action": "POLY_PAPER_RULES_SINCE"
+   "action": "POLY_PAPER_RULES_SINCE",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. Historical review only. Reversion and join were retired, and the old lab is off. Among surviving entries, 122 longshots lost $3.01 and 120 favorites lost $5.01 after venue settlement. No reset or re-enable. Passive exits and changed padding remain untested and would require a new cohort."
   },
   {
    "id": "fade-v3",
@@ -275,7 +281,9 @@
    "what": "Kalshi fade v3",
    "how": "the read in docs/PREREGISTERED-fade-v3.md (>= 40 settled over >= 5 days)",
    "rule": "docs/PREREGISTERED-fade-v3.md",
-   "action": "per the registration; a FAIL retires kalshi-fade"
+   "action": "per the registration; a FAIL retires kalshi-fade",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. Ladder stopped the strategy on September 30 after 101 trades. Its interval included zero. Exclusion ledger unavailable. Historical review incomplete, no new decision."
   },
   {
    "id": "145b",
@@ -283,7 +291,9 @@
    "what": "Mean-reversion as a taker",
    "how": "venue ledger by arm (needs backlog 102b)",
    "rule": "docs/PREREGISTERED-mean-reversion-taker.md: 95% upper bound < 0 -> stop; fewer than 40 settled contracts by then -> stopped for lack of flow",
-   "action": "Ladder.retire kalshi-mean-reversion"
+   "action": "Ladder.retire kalshi-mean-reversion",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. Flow threshold met before the October 9 deadline. Cannot reconstruct the strategy-specific 95% interval from surviving records. Closed as ungradable. The separate November ladder stop stands."
   },
   {
    "id": "225",
@@ -291,7 +301,9 @@
    "what": "IBKR recalibration arm",
    "how": "did any entry fire?",
    "rule": "backlog 225; do not touch IBKR_HOLD_MAX_DAYS",
-   "action": "then design a separate marked-to-market arm"
+   "action": "then design a separate marked-to-market arm",
+   "done": "2026-12-20",
+   "note": "Reviewed 2026-12-20. A calibration entry was confirmed on the recovered ledger for October 14. The old 60-day cap remains unchanged."
   },
   {
    "id": "87b",
@@ -319,7 +331,9 @@
    "what": "IBKR political slope on history",
    "how": "fit on ForecastEx daily files since 2024-09",
    "rule": "backlog 242",
-   "action": "report; or earlier if calibration is proposed for live money"
+   "action": "report; or earlier if calibration is proposed for live money",
+   "done": "2026-12-20",
+   "note": "Read all 808 ForecastEx price files through Nov 17. 119 election races, 96 within the 60-day cap. The 1.15 adjustment's Brier change within the cap was -0.00281, date-block 95% interval -0.00541 to +0.00114. No evidence of executable net profit or reason to go live. See IBKR-FOLLOWUP-2026-12-20.md."
   },
   {
    "id": "81c",
@@ -344,7 +358,8 @@
    "how": "python scripts/critic-skill.py <fresh kalshi dump> (the amended rule is encoded; its last line is the verdict)",
    "rule": "backlog 1 amended: veto only if VETO's own net < 0, >= 2c below the rest, and a strict majority of the enabled arms",
    "action": "config intelligenceMode / intelligenceEnabled; then move due to the next day",
-   "note": "2026-10-03: trigger MET, action DECLINED for the eighth day, on the script's own verdict line. critic-skill.py on the fresh 11:01Z dump: 2,639 decisions (674 ABSTAIN / 322 VETO / 65 ERROR / 30 ALLOW_UNCHANGED settled). VETO -0.039/contract against the rest at +0.033 - amended conditions (i) 'VETO's own net < 0' and (ii) '>= 2c below the rest' both pass on a 7.2c gap, unchanged from yesterday to three decimals - and (iii) fails again at 'skilled in 0 of 1 shared enabled strategies'. The denominator is still the single arm mean-reversion, where the critic is ANTI-skilled (VETO +0.144 against ABSTAIN +0.049), so a strict majority of enabled arms is unreachable while one arm is the whole set. intelligenceMode stays 'shadow'; intelligenceEnabled stays true (the skill is composition-dependent, not absent). Due 2026-10-04."
+   "note": "2026-10-03: trigger MET, action DECLINED for the eighth day, on the script's own verdict line. critic-skill.py on the fresh 11:01Z dump: 2,639 decisions (674 ABSTAIN / 322 VETO / 65 ERROR / 30 ALLOW_UNCHANGED settled). VETO -0.039/contract against the rest at +0.033 - amended conditions (i) 'VETO's own net < 0' and (ii) '>= 2c below the rest' both pass on a 7.2c gap, unchanged from yesterday to three decimals - and (iii) fails again at 'skilled in 0 of 1 shared enabled strategies'. The denominator is still the single arm mean-reversion, where the critic is ANTI-skilled (VETO +0.144 against ABSTAIN +0.049), so a strict majority of enabled arms is unreachable while one arm is the whole set. intelligenceMode stays 'shadow'; intelligenceEnabled stays true (the skill is composition-dependent, not absent). Due 2026-10-04. Reviewed 2026-12-20. Oct 4 check recorded in REVIEW-CHANGES section 179. Shadow critic was not used for lead-lag. Retire the daily reminder until a critic-eligible arm is enabled. No veto enabled.",
+   "done": "2026-12-20"
   },
   {
    "id": "65b/80c",
@@ -358,12 +373,12 @@
   },
   {
    "id": "40/75b",
-   "due": "2026-10-05",
+   "due": "2026-12-27",
    "what": "Anti-flood cap re-check (weekly)",
    "how": "kalshi-auto.json openTrades count",
    "rule": "backlog 40: openTrades >= 60 on 3 consecutive days -> review the per-series cap",
    "action": "then move due a week",
-   "note": "2026-09-28: NOT MET, nowhere near. kalshi-auto.json state.openTrades = 13 against the rule's '>= 60 on 3 consecutive days'. No per-series cap review. Weekly; next 2026-10-05."
+   "note": "2026-09-28: NOT MET, nowhere near. kalshi-auto.json state.openTrades = 13 against the rule's '>= 60 on 3 consecutive days'. No per-series cap review. Weekly; next 2026-10-05. Reviewed 2026-12-20. Zero openTrades at review and in all 99 retained snapshots spanning 30 dates. No evidence of 60 positions on three consecutive days."
   },
   {
    "id": "110",
@@ -372,7 +387,8 @@
    "how": "ibkr-lab status gateBlockers (the first arm with none)",
    "rule": "backlog 110",
    "action": "push the operator: adding an arm to liveStrategies is his",
-   "note": "2026-10-01: NOTHING QUALIFIES, and the operator is not asked. Measured with the new read-only scripts/ibkr-lab-gate.ts: across all 22 reachable ForecastEx arms every one has at least one gateBlocker, and after the 2026-09-29 cohort reset (IBKR_RULES_SINCE -> 2026-09-29T11:10:00Z, section 173) the closest is no longer fade at 21/30 but spot-first at 7/30 closed with a lower bound of -75.30c on 2 day-clusters. The lab stays paper with liveStrategies: []. Read again with 191 on 2026-10-08; nothing here can change before a hold-to-settlement arm books closes under the new rules."
+   "note": "2026-10-01: NOTHING QUALIFIES, and the operator is not asked. Measured with the new read-only scripts/ibkr-lab-gate.ts: across all 22 reachable ForecastEx arms every one has at least one gateBlocker, and after the 2026-09-29 cohort reset (IBKR_RULES_SINCE -> 2026-09-29T11:10:00Z, section 173) the closest is no longer fade at 21/30 but spot-first at 7/30 closed with a lower bound of -75.30c on 2 day-clusters. The lab stays paper with liveStrategies: []. Read again with 191 on 2026-10-08; nothing here can change before a hold-to-settlement arm books closes under the new rules. Reviewed 2026-12-20. No eligible IBKR arm on the recovered sample. No order authorized. See IBKR-FOLLOWUP-2026-12-20.md.",
+   "done": "2026-12-20"
   },
   {
    "id": "10",

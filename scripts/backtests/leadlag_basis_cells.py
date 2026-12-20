@@ -1,37 +1,51 @@
-"""Where did lead-lag's money go, by time-to-close and distance from the strike at the fill?
-Inputs (all local, no network): our 15M fills (tmp/k-2026-09-14.json), the 3-day settlement comparison
-(settlement_basis.json: per window Kalshi result, Polymarket result, strike, expiration value), and the
-btc-collector's per-minute spot for the five Coinbase coins (data/btc-collector/*.jsonl `ladder` rows)."""
-import glob, json, math, os
+"""Lead-lag time/distance cell read on firm matched 15M markets (offline).
+Usage: python scripts/backtests/leadlag_basis_cells.py [dump] [--basis path]
+"""
+import argparse
+import json
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
+from leadlag_settlement_basis import DEFAULT_OUTPUT, ROOT, newest_dump
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sb = json.load(open('G:/PROJECTS/oracle-trader/data/leadlag-basis/settlement_basis.json'))
-win = {r['ticker']: r for r in sb['rows']}
-# See leadlag_settlement_basis.py: `tmp/k-*.json` alone misses `tmp/kalshi-<date>.json`, so this read was
-# joining our fills from a stale dump. An explicit path as argv[1] pins it.
-import sys
-_dumps = glob.glob('G:/PROJECTS/oracle-trader/tmp/k-*.json') + glob.glob('G:/PROJECTS/oracle-trader/tmp/kalshi-*.json')
-DUMP = sys.argv[1] if len(sys.argv) > 1 else max(_dumps, key=os.path.getmtime)
+cli = argparse.ArgumentParser(description=__doc__)
+cli.add_argument('dump', nargs='?')
+cli.add_argument('--basis', default=DEFAULT_OUTPUT)
+args = cli.parse_args()
+with open(args.basis, encoding='utf-8') as f:
+    sb = json.load(f)
+win = {r['ticker']:r for r in sb['rows']
+       if r['kalshi'] in ('yes','no') and r['poly'].get('status')=='firm' and r['poly'].get('result') in ('yes','no')}
+DUMP = args.dump or newest_dump()
 print(f'venue dump: {DUMP}')
-dump = json.load(open(DUMP, encoding='utf-8'))
+with open(DUMP, encoding='utf-8') as f:
+    dump = json.load(f)
 fills = [f for f in dump['fills'] if f.get('market_ticker') in win]
+if not fills:
+    raise SystemExit('No fills matched the firm settlement comparison. Check dump date and basis input.')
 print(f'fills on matched windows: {len(fills)} (of {sum(1 for f in dump["fills"] if "15M-" in f.get("market_ticker", ""))} 15M fills in the dump)')
 
-# per-minute spot per coin from the collector: coin -> sorted [(ts_ms, spot)]
+# Use the UTC dates of matched fills, including neighboring days if a 90s window straddles midnight.
+dates = { (datetime.fromisoformat(f['created_time'].replace('Z','+00:00')) + timedelta(seconds=d)).date()
+          for f in fills for d in (-90, 90) }
 spot = defaultdict(list)
-for f in sorted(glob.glob('G:/PROJECTS/oracle-trader/data/btc-collector/2026-*.jsonl')[-10:]):
-    for line in open(f, encoding='utf-8', errors='replace'):
-        if '"ladder"' not in line[:70] or '15M' not in line[:140]:
-            continue
-        try:
-            r = json.loads(line)
-        except Exception:
-            continue
-        cb = (r.get('spot') or {}).get('cb')
-        if cb:
-            spot[r['coin']].append((datetime.fromisoformat(r['ts'].replace('Z', '+00:00')).timestamp() * 1000, cb))
+for d in sorted(dates):
+    path = ROOT / 'data' / 'btc-collector' / f'{d}.jsonl'
+    if not path.exists():
+        print(f'Missing spot collector day: {d}')
+        continue
+    with path.open(encoding='utf-8', errors='replace') as stream:
+        for line in stream:
+            if '"ladder"' not in line[:70] or '15M' not in line[:140]:
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            cb = (r.get('spot') or {}).get('cb')
+            if cb:
+                spot[r['coin']].append((datetime.fromisoformat(r['ts'].replace('Z', '+00:00')).timestamp() * 1000, cb))
+if not spot:
+    raise SystemExit('No 15M Coinbase spot rows found for the matched fill dates.')
 for c in spot:
     spot[c].sort()
 print('spot minutes per coin:', {c: len(v) for c, v in spot.items()})
@@ -60,6 +74,8 @@ for f in fills:
     close_ms = datetime.fromisoformat(w['close'].replace('Z', '+00:00')).timestamp() * 1000
     mtc = (close_ms - ts) / 60e3
     side = f['side']
+    if side not in ('yes','no') or not 0 <= mtc <= 15:
+        raise ValueError(f"Unexpected side or fill time for {f['market_ticker']}")
     price = float(f['yes_price_dollars'] if side == 'yes' else f['no_price_dollars'])
     n = float(f['count_fp'])
     won = (w['kalshi'] == side)
@@ -74,7 +90,7 @@ for f in fills:
 
 print(f'rows with spot distance: {sum(1 for r in rows if r["dist"] is not None)} / {len(rows)}')
 tot = sum(r['pnl'] for r in rows)
-print(f'net on matched windows: ${tot:+.2f} over {len(rows)} fills, {sum(r["n"] for r in rows):.0f} contracts')
+print(f'net on matched windows: ${tot:+.2f} over {len(rows)} fills, {sum(r["n"] for r in rows):.2f} contracts')
 dis = [r for r in rows if r['disagree']]
 print(f'in venue-disagreeing windows: {len(dis)} fills, ${sum(r["pnl"] for r in dis):+.2f}; the rest ${tot - sum(r["pnl"] for r in dis):+.2f}')
 

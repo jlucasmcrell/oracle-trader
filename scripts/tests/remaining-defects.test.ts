@@ -470,12 +470,11 @@ async function main() {
     const rows = L.miniRows('micro-maker', 0)
     assert.deepEqual(rows.map((r: any) => r.v), [0.5], 'the paper close and the mode-less legacy row are both excluded')
   })
-  await test('the review packet states the same autoApplyLive the applier uses', () => {
+  await test('nightly reviews have no path to apply changes or invoke a trader', () => {
     const src = readFileSync(join(__dirname, '..', '..', 'src', 'main', 'intelligence', 'nightlyReview.ts'), 'utf8')
-    const packet = /autoApplyLive: cfg\.reviewAutoApplyLive \?\? (true|false)/.exec(src)?.[1]
-    const applier = /reviewAutoApplyParams \?\? true, kalshiCfg\.reviewAutoApplyLive \?\? (true|false)/.exec(src)?.[1]
-    assert.ok(packet && applier, 'both defaults are still expressed as ?? literals')
-    assert.equal(packet, applier, 'the packet may not tell the model live arms are protected while the applier applies to them')
+    const runtime = src.slice(src.indexOf('export class NightlyReview'))
+    assert.match(runtime, /await reviewOperations\(packet\)/)
+    assert.doesNotMatch(runtime, /\.setConfig\(|planParameterChanges\(|reviewAutoApply|OPENROUTER_API_KEY|llmApiKey/)
   })
   await test('a resting order the market has walked away from is stale; one the market still meets is not', () => {
     // YES leg: we bid 0.60 and the mid is now 0.50 - we are the only bid anyone wants to hit.

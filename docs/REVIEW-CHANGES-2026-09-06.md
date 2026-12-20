@@ -7829,3 +7829,9 @@ still one arm, and on that arm the critic is anti-skilled. `intelligenceMode` st
 ## §182 – 2026-12-20 trading audit and paper experiments
 
 The [deployment record](OPERATIONS-2026-12-20.md) covers the US cash reconciliation, IBKR ledger recovery, monitor and backup changes, three sealed registrations and the first cross-venue expense report. The December 20 K15 follow-up found 66 comparable outcomes in agreement, with the modeled mean dropping from +8.08¢ to +0.28¢ at the next changed quote. Live settings stayed fixed. Seven earlier reminders were closed with their disposition recorded in reads.json. The rest remain visible.
+
+## §183 – 2026-12-20 nightly reporting and scheduled task repairs
+
+The [operations update](OPERATIONS-2026-12-20.md) records the switch to seven status labels, a dedicated Gemini key, no paid fallback and no automatic changes. Among 1,344 historical critic decisions there were no lead-lag reviews. No incremental profit was established. Joe applied the Friday task fix and disabled LateGame, NewMarkets and PolyConsensus. All four installed task definitions passed comparison with the originals. The manual report stopped on a rate limit after grading 71,918 of 117,360 observations.
+
+The remaining 14 historical reminders were reviewed. Three recurring checks have new dates. The near-strike comparison did not justify a new filter. The [IBKR analysis](IBKR-FOLLOWUP-2026-12-20.md) covers the recovered paper trades and the 808-day public ForecastEx history. Among 96 races within the hold limit, the 95% interval for the change in Brier score ranged from −0.00541 to +0.00114. No live settings or prospective trial rules changed. All 36 suites, TypeScript and the production build passed.

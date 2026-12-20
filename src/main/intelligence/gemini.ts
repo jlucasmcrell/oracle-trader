@@ -1,6 +1,6 @@
 /**
- * Gemini through Google's OpenAI-COMPATIBLE endpoint, as the free-first provider for the nightly review,
- * the pre-trade critic and the hunch forecaster. Replaces the local Ollama instance (operator decision,
+ * Gemini through Google's OpenAI-COMPATIBLE endpoint, as the initial provider for
+ * the pre-trade critic and hunch forecaster. The nightly report uses its own dedicated key. Replaces the local Ollama instance (operator decision,
  * 2026-09-12).
  *
  * WHY THE SWAP
