@@ -43,7 +43,9 @@
     "sgo:report": "node scripts/sgo-anchor-report.mjs",
     "test:leadlag-streak": "node scripts/tests/run.cjs scripts/tests/leadlag-streak.test.ts",
     "test:lip-model": "node scripts/tests/lip-model.test.mjs",
-    "test:lip-gate": "node scripts/tests/lip-gate.test.mjs"
+    "test:lip-gate": "node scripts/tests/lip-gate.test.mjs",
+    "leadlag:history": "node scripts/leadlag-history.mjs",
+    "test:leadlag-history": "node scripts/tests/leadlag-history.test.mjs"
   },
   "dependencies": {
     "@stoqey/ib": "1.6.9",
