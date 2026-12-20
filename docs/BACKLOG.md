@@ -3810,3 +3810,71 @@ candidates, would quote 0 (4 gated)`, which is 4 chosen and all 4 gated, not a s
   a document, a constant or a counter is quoted without checking whether something later moved it. No trigger —
   this is a standing rule, like 74.
 
+## 2026-12-20: overdue registered reads, read by hand (handoff session)
+
+### Registered reads overdue — all five performed
+
+None of these five was in `docs/reads.json` (all registered after its last edit on 2026-10-14), and no maintenance
+session has run since early October, so nothing flagged them. They were 1 to 24 days past their read dates. Each
+grader was run as registered on 2026-12-20; numbers are cents per contract after fees, 90% bands clustered on the
+New York day unless stated.
+
+- **Kalshi liquidity rewards (`PREREGISTERED-lip-rewards.md`) — FAIL at the first read, which stands.**
+  `node scripts/lip-gate.mjs`, window 2026-12-02 to 12-09: 120 units in 85 series, 278.7 unit-days, coverage
+  95.9%, no incomplete tape or stale exit. Back of the queue (decides): **-$0.409 per $25 unit-day, 90%
+  [-$0.797, -$0.083]**; rewards $92.19 against trading after fees -$206.15 (3,835 contracts filled on 79 units).
+  Front of the queue: -$0.260 [-$0.643, +$0.068]. Loose scoring is no better (-$0.358). Rewards are real; fills
+  cost about twice as much. Closed. The recorder stopped itself after 2026-12-16 (203 units, 97.8% coverage).
+  Reopens BACKLOG 78 only as closed by evidence, not by the September misreading.
+- **Polymarket US vs Kalshi, 15-minute BTC (`PREREGISTERED-polyus-k15.md`) — polyus leg PASS, kalshi leg
+  INCONCLUSIVE.** `node scripts/polyus-k15-gate.mjs` (10 min): 898,058 quote rows, 3,273 windows, 3,250
+  settled. Primary 4c net: **buy on Polymarket US +8.08c, [+5.03, +11.13], n=569 over 38 days: PASS**; buy on
+  Kalshi -0.96c [-3.51, +1.59], n=729: INCONCLUSIVE, closed (last date 2026-12-10). Printed and deciding
+  nothing: polyus +2.00c at 2c, +10.95c at 6c, +6.84c at 8c; kalshi -0.45c, -1.77c, +3.15c. The registration
+  says a PASS proposes a live arm under its own registration at one contract, and that the verdict reports how
+  long qualifying gaps stay open and whether Polymarket US resolved as Kalshi did on a sample. **The grader prints
+  neither, and nothing has been proposed** (item 268).
+- **New-market resting bid (`PREREGISTERED-newmarket-bid.md`) — FAIL.** `node scripts/newmarket-gate.mjs`
+  (35 min, about 11,000 result lookups): 623,589 markets tracked, 312,758 paper bids, 11,267 filled (3.6%), 55
+  unsettled. **-1.12c, [-1.58, -0.66], n=11,212 over 39 days**; PASS needed +2c. Sports -1.14c (n=11,198);
+  Mentions +22.1c on 10 and Entertainment -7.5c on 4, scored only. Closed; its task is to be disabled.
+- **Late-game sports leader (`PREREGISTERED-lategame.md`) — blind FAIL, gated INCONCLUSIVE.**
+  `node scripts/lategame-gate.mjs`: 693,798 rows, 585 games. **Blind -4.66c, [-7.75, -1.57], n=444 over 39
+  days: FAIL** (NBA -3.43c, NFL -8.62c, NHL -4.85c, scored only). Gated -4.29c [-18.57, +10.00] on 21 games over
+  15 days: short of 100 games at the last date (2026-12-18), INCONCLUSIVE. Both legs closed; its task is to be
+  disabled.
+- **Polymarket consensus split (`PREREGISTERED-consensus-split.md`) — fade FAIL, follow INCONCLUSIVE.**
+  `python scripts/consensus-split-gate.py`, through a wrapper mapping America/New_York to fixed UTC-5: this
+  Python has no `tzdata`, and every row is after daylight saving ended on 2026-11-01. **Fade -4.29c, [-6.78,
+  -1.79], n=964 over 48 days: FAIL.** Follow -0.23c [-1.41, +0.95], n=2,326: INCONCLUSIVE after 2026-11-30.
+  Closed and reported. Its recorder, `OracleTrader-PolyConsensus`, still runs hourly.
+
+**Actions not yet taken, all the operator's (admin):** disable `OracleTrader-LateGame`, `OracleTrader-NewMarkets`
+and `OracleTrader-PolyConsensus`. The tasks were registered from an elevated window; this account can neither
+start nor change them (`Disable-ScheduledTask -TaskName <name>` in an admin PowerShell).
+
+### New
+
+- **268. Before any proposal on the 15-minute Polymarket US leg, the two checks its registration requires
+  (2026-12-20).** From `polyus-k15-quotes.jsonl`: (a) how long each qualifying 4c gap stays open, from
+  consecutive rows, against a realistic order round trip on Polymarket US; (b) on a sample of windows, whether
+  Polymarket US resolved the same way as Kalshi. The grade buys one contract at the logged top of book, sampled
+  at most every 2 s, so it is not a fill price; the small-account taker fee is 0.095 p(1-p). Only then, a live arm
+  under its own registration, at one contract, with the operator's approval. Trigger: **the operator asks to
+  pursue it.**
+- **269. The status page is not watched (2026-12-20).** It was down from about 2026-11-28 to 2026-12-04 and
+  nothing noticed. Add it to the sentinel beside the reward recorder: a request to :8787, and a relaunch with
+  conhost --headless through WMI. Trigger: **any day a session has a free slot.**
+- **270. Two graders cannot run as they are (2026-12-20).** `newmarket-gate.mjs` looks up about 11,000
+  results one by one and saves nothing until the end, so any timeout or interruption starts it over: write
+  `results.json` as it goes and print progress. `consensus-split-gate.py` needs `tzdata`, which this Python
+  lacks: install it or fall back to a fixed offset. Trigger: **the next time either is run.**
+- **271. Registered reads go overdue when no maintenance session runs (2026-12-20).** `scripts/due-triggers.mjs`
+  only knows what is in `docs/reads.json`, and nothing appended reads to it after 2026-10-14; every
+  registration since then must add its own entry. With the daily session gone, `due-triggers.mjs --notify` is
+  the only reminder: run it from the sentinel once a day so a due read reaches the phone. On 2026-12-20,
+  `node scripts/due-triggers.mjs` also listed **21 older entries still open**, due 2026-10-04 to 12-15 (72b/161,
+  146b, 147b, 191, 202, 86b, 221, 177, 240, fade-v3, 145b, 225, 87b, 70b/73a/77b, 242, 1, 40/75b, 110, 10, 259,
+  polyus-btc-hour). Several are likely moot (arms since disabled, the mmsim run superseded): triage each, then
+  read it, close it with a `note`, or move its `due`. Trigger: **the next registration, or any day a session has
+  a free slot.**

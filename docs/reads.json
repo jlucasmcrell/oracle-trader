@@ -403,6 +403,64 @@
    "how": "in-app polyusBtcHourRead on polyus-btc-hour-shadow.jsonl (recorder src/main/strategies/polyusBtcHour.ts, authenticated market-data socket)",
    "rule": "docs/PREREGISTERED-polyus-btc-hour.md: first gap >= 6c per market/side/leader; PASS any readable leader (100 gaps, 7 days) lower bound > 0 at z 1.645; FAIL both upper < 0; else continue to 2026-11-01",
    "action": "PASS pushes the verdict (a live arm needs its own registration); FAIL or INCONCLUSIVE sets btcHourShadowEnabled false"
+  },
+  {
+   "id": "lip-rewards",
+   "due": "2026-12-09",
+   "what": "Kalshi liquidity rewards at $25 (paper), first read",
+   "how": "node scripts/lip-gate.mjs (after 2026-12-09T00:30Z)",
+   "rule": "docs/PREREGISTERED-lip-rewards.md",
+   "action": "PASS proposes a small live test; FAIL closes",
+   "done": "2026-12-20",
+   "note": "FAIL: worse model -$0.409 per unit-day [-0.797, -0.083]; first read stands (BACKLOG 2026-12-20)"
+  },
+  {
+   "id": "polyus-k15",
+   "due": "2026-11-26",
+   "what": "Kalshi vs Polymarket US, 15-minute BTC (paper)",
+   "how": "node scripts/polyus-k15-gate.mjs (about 10 min)",
+   "rule": "docs/PREREGISTERED-polyus-k15.md",
+   "action": "PASS proposes a live arm under its own registration at one contract",
+   "done": "2026-12-20",
+   "note": "polyus leg PASS +8.08c [5.03, 11.13] n=569; kalshi leg INCONCLUSIVE; follow-up checks are 268"
+  },
+  {
+   "id": "newmarket-bid",
+   "due": "2026-11-27",
+   "what": "Resting bid against early favourites in new markets (paper)",
+   "how": "node scripts/newmarket-gate.mjs (about 35 min; no timeout)",
+   "rule": "docs/PREREGISTERED-newmarket-bid.md",
+   "action": "FAIL closes and disables OracleTrader-NewMarkets",
+   "done": "2026-12-20",
+   "note": "FAIL -1.12c [-1.58, -0.66] n=11212; task disable is the operator's (admin)"
+  },
+  {
+   "id": "lategame",
+   "due": "2026-11-27",
+   "what": "Late-game sports leader (paper)",
+   "how": "node scripts/lategame-gate.mjs",
+   "rule": "docs/PREREGISTERED-lategame.md",
+   "action": "both legs closed disables OracleTrader-LateGame",
+   "done": "2026-12-20",
+   "note": "blind FAIL -4.66c [-7.75, -1.57] n=444; gated INCONCLUSIVE n=21; task disable is the operator's (admin)"
+  },
+  {
+   "id": "consensus-split",
+   "due": "2026-11-16",
+   "what": "Polymarket consensus split, fade and follow (paper)",
+   "how": "python scripts/consensus-split-gate.py (needs tzdata; see BACKLOG 270)",
+   "rule": "docs/PREREGISTERED-consensus-split.md",
+   "action": "report to the operator; closed",
+   "done": "2026-12-20",
+   "note": "fade FAIL -4.29c [-6.78, -1.79] n=964; follow INCONCLUSIVE -0.23c n=2326; OracleTrader-PolyConsensus still runs"
+  },
+  {
+   "id": "268",
+   "due": "2026-12-20",
+   "what": "Polymarket US 15-minute leg: gap duration and settlement agreement checks",
+   "how": "from polyus-k15-quotes.jsonl; see BACKLOG 268",
+   "rule": "docs/PREREGISTERED-polyus-k15.md (reported with the verdict)",
+   "action": "only then, and only if the operator wants it, a live-arm registration at one contract"
   }
  ]
 }
