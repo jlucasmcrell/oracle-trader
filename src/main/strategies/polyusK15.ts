@@ -15,6 +15,8 @@ import { appendFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import WebSocket from 'ws'
 import { K15_END, K15_WARMUP, K15Execution, type K15MarketData } from './polyusK15Execution'
+import { K15Clock } from './polyusK15Clock'
+import { PolyUsDay } from './polyusDay'
 
 const WINDOW = 900_000
 /** A top older than this is not a quote. */
@@ -48,6 +50,8 @@ export class PolyUsK15Shadow {
   private last = ''
   private lastLog = 0
   private execution: K15Execution
+  private day?: PolyUsDay
+  private dayTimer?: NodeJS.Timeout
   readonly stats = { frames: 0, rows: 0, connects: 0, lastError: '' }
 
   constructor(private readonly opts: {
@@ -59,18 +63,36 @@ export class PolyUsK15Shadow {
     enabled: () => boolean
     log: (s: string) => void
   }) {
-    this.execution = new K15Execution(join(dirname(opts.path), 'polyus-k15-execution.jsonl'), opts.log)
+    const clock = new K15Clock()
+    this.execution = new K15Execution(join(dirname(opts.path), 'polyus-k15-execution.jsonl'), opts.log, clock)
+    this.day = PolyUsDay.load(join(dirname(opts.path), 'polyus-btc-day.json'), clock, opts.log)
   }
 
   start(): void {
     this.connect()
     this.timer = setInterval(() => this.tick(Date.now()), 2_000)
     this.timer.unref?.()
+    if (this.day) {
+      this.dayTimer = setInterval(() => {
+        const now = Date.now()
+        if (!this.day || now >= this.day.stopAt) {
+          this.day?.finish(now)
+          clearInterval(this.dayTimer)
+          return
+        }
+        if (!this.opts.enabled()) { this.day.reset(); return }
+        try { this.day.tick(now, k15Slug(now - now % WINDOW), this.opts.kalshiTop()) }
+        catch { this.day.reset() }
+      }, 1000)
+      this.dayTimer.unref?.()
+    }
   }
 
   stop(): void {
     this.stopped = true
     if (this.timer) clearInterval(this.timer)
+    if (this.dayTimer) clearInterval(this.dayTimer)
+    this.day?.finish(Date.now())
     if (this.retry) clearTimeout(this.retry)
     try { this.sock?.close() } catch { /* closing */ }
   }
@@ -96,21 +118,25 @@ export class PolyUsK15Shadow {
         const m = JSON.parse(String(data)) as { marketData?: K15MarketData; marketDataLite?: { marketSlug?: string; bestBid?: { value?: string }; bestAsk?: { value?: string } }; error?: string }
         if (m.error) {
           this.execution.reset()
+          this.day?.reset()
           this.stats.lastError = String(m.error).slice(0, 200)
         }
         if (m.marketData && this.opts.enabled()) {
           const at = Date.now()
           if (at >= K15_WARMUP && at < K15_END + 3_600_000) this.execution.frame(m.marketData, at)
+          // The short paper account observes raw market data only. Never replay the registered study.
+          try { this.day?.frame(m.marketData, at) } catch { this.day?.reset() }
         }
         const l = m.marketDataLite
         const bid = Number(l?.bestBid?.value), ask = Number(l?.bestAsk?.value)
         if (l?.marketSlug && bid > 0 && ask > 0 && ask > bid) this.tops.set(l.marketSlug, { bid, ask, at: Date.now() })
-      } catch { this.execution.reset() }
+      } catch { this.execution.reset(); this.day?.reset() }
     })
     ws.on('error', (e) => { this.stats.lastError = String(e.message || e) })
     ws.on('close', () => {
       clearInterval(ping)
       this.execution.reset()
+      this.day?.reset()
       if (this.sock === ws) this.sock = null
       if (!this.stopped) this.retry = setTimeout(() => this.connect(), 10_000)
     })
@@ -134,6 +160,15 @@ export class PolyUsK15Shadow {
       if (this.subscribed.has(s)) continue
       this.subscribed.add(s)
       ws.send(JSON.stringify({ subscribe: { requestId: s, subscriptionType: 'SUBSCRIPTION_TYPE_MARKET_DATA_LITE', marketSlugs: [s] } }))
+    }
+    // A reconnect can otherwise drop the terminal event of a previous window.
+    if (this.day && now <= this.day.stopAt + 3600_000) {
+      for (const slug of this.day.awaiting(now)) {
+        const requestId = 'depth-' + slug
+        if (this.subscribed.has(requestId)) continue
+        ws.send(JSON.stringify({ subscribe: { requestId, subscriptionType: 'SUBSCRIPTION_TYPE_MARKET_DATA', marketSlugs: [slug], responsesDebounced: false } }))
+        this.subscribed.add(requestId)
+      }
     }
   }
 
