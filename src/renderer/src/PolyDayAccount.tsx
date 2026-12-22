@@ -32,9 +32,12 @@ export function usePolyDayAccount(active: boolean) {
   return snapshot
 }
 
+/** The account takes official results for one hour after it stops (polyusDay.ts). After that nothing can settle it. */
+const SETTLE_MS = 3_600_000
+
 function status(s: PolyDayAccount, now: number) {
   if (now < s.started) return 'Scheduled'
-  if (now >= s.stopAt) return s.open ? 'Awaiting settlement' : 'Ended'
+  if (now >= s.stopAt) return s.open && now < s.stopAt + SETTLE_MS ? 'Awaiting settlement' : 'Ended'
   if (!s.lastTick) return 'Starting'
   if (now - s.lastTick > 75_000) return 'Updates delayed'
   if (!s.lastDepth || now - s.lastDepth > 90_000) return 'Waiting for depth'
@@ -73,6 +76,7 @@ export function PolyDayCard({ snapshot, compact = false, onView }: {
     </div>
     <p>{s.open} open {s.open === 1 ? 'contract' : 'contracts'} · {phase}</p>
     <div className="muted">{now < s.stopAt ? 'Ends ' : 'Ended '}{end}</div>
+    {s.open > 0 && now >= s.stopAt + SETTLE_MS && <p className="muted">The open contracts never received a result, so their payout is not in this balance.</p>}
     <p className="muted">Open cost includes simulated fees. Payouts enter cash after settlement.</p>
   </div>
   return <section className="day-banner" aria-label="Bitcoin 24-hour paper account">
@@ -92,6 +96,7 @@ export function PolyDayCard({ snapshot, compact = false, onView }: {
       <div className="muted">
         <div>{s.lastPair ? 'Last paired quote ' + time.format(s.lastPair) + ' ET' : 'Waiting for a paired quote'}
           {s.lastTick && ' · Last check ' + time.format(s.lastTick) + ' ET'}</div>
+        {s.open > 0 && now >= s.stopAt + SETTLE_MS && <div>The {s.open} open contracts never received a result, so their payout is not in this balance.</div>}
         <div>One simulated contract per fill · No real orders · Results in the 24-hour report</div>
       </div>
       {onView && <button className="ghost" onClick={onView}>View paper account</button>}

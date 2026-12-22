@@ -1191,3 +1191,19 @@ button.preset-on {
 .day-legacy > .panel { padding: 0; border: none; }
 .day-wallet { margin-bottom: 14px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .day-wallet .acct-mode { color: #92bfff; border-color: #344e73; }
+
+/* Tests and recorders: under the account pane on every tab */
+.side-column { min-width: 0; display: grid; gap: 16px; align-content: start; }
+.tests { min-width: 0; overflow-wrap: anywhere; }
+.tests-group { margin-top: 14px; }
+.tests-group h3 { margin: 0 0 4px; font-size: 12px; font-weight: 650; color: #bfcbdb; }
+.tests-group h3 span { color: var(--muted); font-weight: 500; }
+.tests-group[data-status="attention"] h3 { color: #ff8f92; }
+.tests-group[data-status="live"] h3, .tests-group[data-status="running"] h3 { color: #76deb0; }
+.tests-group[data-status="paused"] h3 { color: #e8c07a; }
+.tests-group ul { list-style: none; margin: 0; padding: 0; }
+.tests-group li { padding: 6px 0; border-top: 1px solid var(--border); }
+.tests-name { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; }
+.tests-name > span:last-child { flex-shrink: 0; font-size: 11px; }
+.tests-venue { color: var(--muted); }
+.tests-ago { white-space: nowrap; }

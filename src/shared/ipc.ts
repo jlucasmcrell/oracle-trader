@@ -1192,6 +1192,7 @@ export interface Api {
     ibkrLabStatus(): Promise<import('./ibkrLab').IbkrLabStatus>
     polyPaperStatus(): Promise<import('./polyPaper').PolyPaperStatus>
     polyDayAccount(): Promise<import('./polyPaper').PolyDayAccount | null>
+    testBoard(): Promise<import('./testBoard').TestBoard>
     btcHourStatus(): Promise<import('../main/strategies/polyusBtcHour').BtcHourStatus | null>
     polyPaperEnabled(enabled:boolean): Promise<import('./polyPaper').PolyPaperStatus>
     ibkrLabConfigure(patch: Partial<import('./ibkrLab').IbkrLabConfig>): Promise<import('./ibkrLab').IbkrLabStatus>
@@ -1250,6 +1251,7 @@ export const IPC = {
   ibkrLabStatus: 'ibkr:lab-status',
   polyPaperStatus: 'poly-paper:status',
   polyDayAccount: 'poly-paper:btc-day-account',
+  testBoard: 'tests:board',
   btcHourStatus: 'btc-hour:status',
   polyPaperEnabled: 'poly-paper:enabled',
   ibkrLabConfigure: 'ibkr:lab-configure',

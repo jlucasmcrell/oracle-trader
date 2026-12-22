@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { IbkrInstrument, IbkrQuote, IbkrSnapshot, IbkrPreview, IbkrWatch } from '../../shared/ibkr'
 import IbkrLabPanel from './IbkrLabPanel'
+import TestBoard from './TestBoard'
 import type { IbkrLabConfig, IbkrLabStatus } from '../../shared/ibkrLab'
 import type { OrderRequest } from '../../shared/types'
 
@@ -88,6 +89,7 @@ export default function IbkrPanel() {
   useEffect(() => { void refresh(); void search() }, [])
   useEffect(()=>{const update=()=>{void window.api.settings.ibkrWatches().then(setWatches).catch(e=>setError(String(e)));void window.api.settings.ibkrReconciliation().then(setReconciliation).catch(e=>setError(String(e)))};update();const timer=setInterval(update,15000);return()=>clearInterval(timer)},[])
   return <main className="ibkr-layout">
+    <div className="side-column">
     <aside className="panel ibkr-account">
       <h2>Account · IBKR</h2>
       <div className="mode-toggle" aria-label="IBKR account view">
@@ -137,6 +139,8 @@ export default function IbkrPanel() {
       </>}
       </>}
     </aside>
+    <TestBoard />
+    </div>
     <div className="ibkr-content">
     <IbkrLabPanel data={lab} configure={configureLab} working={labWorking} liveView={accountView==='live'} scan={()=>void window.api.settings.ibkrLabScan().then(setLab).catch(e=>setLabError(String(e)))} />
     {accountView==='live'&&<section className="panel">

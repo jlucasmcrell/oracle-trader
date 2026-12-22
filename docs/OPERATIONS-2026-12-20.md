@@ -74,6 +74,14 @@ All 36 suites passed, along with TypeScript and a production build. The later ap
 - **240.** The legacy Polymarket lab is disabled. Surviving post-move longshots lost $3.01 on 122 settlements and favorites lost $5.01 on 120. Improvement orders lost $2.385 on 47 closes. The old join and reversion strategies had already retired. Close the old review without resetting this cohort. Modified padding or passive exits would be separate untested proposals.
 - **191, 110, 225 and 242.** [Historical IBKR results](IBKR-FOLLOWUP-2026-12-20.md) do not support live activation. The ForecastEx price history covers 808 days. Among 96 election races inside the 60-day horizon, the accuracy change was inconclusive. This review is separate from the new spot-first study.
 
+## Every test shows in the app
+
+Operator, December 22: "Everything should always show in the app." The **Tests and recorders** panel sits under the Account pane on the Kalshi, Polymarket US and IBKR tabs. It lists every paper test and recorder as needing attention, live, running, paused or ended, plus the open dates in `docs/reads.json`. It refreshes every 30 seconds.
+
+`src/main/strategies/testBoard.ts` reads state files, heartbeats and file times only. It never opens the tape of a test before its read date. When you add or close a test, update `RECORDERS` or `CLOSED` there. A log or `data` folder written in the last day that neither list describes appears as "Unlisted recorder".
+
+After a restart the 60-day Bitcoin row can read "No matching Kalshi price" for several minutes while the app detects Kalshi's price convention.
+
 ## One-day Bitcoin paper account
 
 Open **Polymarket US** to see the 24-hour card. **View paper account** or **Paper (simulated)** in the Account pane displays the standalone balance and the cost of open contracts. The card refreshes every five seconds from a saved snapshot, which updates on paper activity and roughly every 30 seconds. The top-bar Execution switch controls order routing and is independent of this view. The separate older accounts are under **Other paper tests**.

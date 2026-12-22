@@ -63,6 +63,7 @@ const api: Api = {
     ibkrLabStatus: () => ipcRenderer.invoke(IPC.ibkrLabStatus),
     polyPaperStatus: () => ipcRenderer.invoke(IPC.polyPaperStatus),
     polyDayAccount: () => ipcRenderer.invoke(IPC.polyDayAccount),
+    testBoard: () => ipcRenderer.invoke(IPC.testBoard),
     btcHourStatus: () => ipcRenderer.invoke(IPC.btcHourStatus),
     polyPaperEnabled: (enabled) => ipcRenderer.invoke(IPC.polyPaperEnabled,enabled),
     ibkrLabConfigure: (patch) => ipcRenderer.invoke(IPC.ibkrLabConfigure, patch),

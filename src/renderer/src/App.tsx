@@ -11,6 +11,7 @@ import QuantPanel from './QuantPanel'
 import IbkrPanel from './IbkrPanel'
 import PolyPaperPanel, { PolyPaperAccountCard } from './PolyPaperPanel'
 import { PolyDayCard, usePolyDayAccount } from './PolyDayAccount'
+import TestBoard from './TestBoard'
 
 export default function App() {
   const [state, setState] = useState<EngineState | null>(null)
@@ -338,6 +339,7 @@ export default function App() {
       </header>
 
       {showIbkr ? <IbkrPanel /> : <main className="ibkr-layout">
+        <div className="side-column">
         <aside className="panel ibkr-account summary">
           <h2>Account · {venueName}</h2>
           <div className="mode-toggle" aria-label="account view">
@@ -348,7 +350,7 @@ export default function App() {
           {venue === 'polymarket-us' && accountView === 'paper' ? (
             day.data === null ? <PolyPaperAccountCard /> : <>
               <PolyDayCard snapshot={day} compact />
-              <details className="day-legacy"><summary>Older paper accounts</summary>
+              <details className="day-legacy" open><summary>Older paper accounts</summary>
                 <PolyPaperAccountCard />
               </details>
             </>
@@ -535,12 +537,14 @@ export default function App() {
             })()}</div>
           )}
         </aside>
+        <TestBoard />
+        </div>
 
         <div className="ibkr-content">
         {venue === 'polymarket-us' && <>
           <PolyDayCard snapshot={day} onView={accountView === 'live' ? () => setAccountView('paper') : undefined} />
           {day.data === null ? <PolyPaperPanel /> :
-            <details className="panel day-legacy"><summary>Other paper tests · Hourly Bitcoin and eight strategy accounts</summary>
+            <details className="panel day-legacy" open><summary>Other paper tests · Hourly Bitcoin and eight strategy accounts</summary>
               <PolyPaperPanel />
             </details>}
         </>}
