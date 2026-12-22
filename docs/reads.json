@@ -498,7 +498,40 @@
    "what": "Polymarket US BTC 15-minute paper execution at 250 ms",
    "how": "node scripts/polyus-k15-execution-gate.mjs --collect --cost-cents N (document the actual incremental cents first)",
    "rule": "docs/PREREGISTERED-polyus-k15-execution.md",
-   "action": "Wait for reconciliation and official US finals. Report to operator. No automatic live trading."
+   "action": "Wait for reconciliation and official US finals. Report to operator. No automatic live trading.",
+   "note": "2026-12-22: OPENED EARLY by operator decision, two days in. No longer a blind read and cannot give a registered PASS. Recorder continues as data. Fast score: npm run k15:markout. See the dated section in the rule file."
+  },
+  {
+   "id": "polyus-k15-fast-look1",
+   "due": "2026-12-30",
+   "what": "Polymarket US BTC 15-minute instant-reaction paper test, look 1 of 4",
+   "how": "npm run k15:fast",
+   "rule": "docs/PREREGISTERED-polyus-k15-fast.md",
+   "action": "99% band. Report to operator. Stop at the first PASS or FAIL; skip later looks then. A PASS only supports proposing a one-contract timed live trial. No automatic live trading."
+  },
+  {
+   "id": "polyus-k15-fast-look2",
+   "due": "2027-01-06",
+   "what": "Polymarket US BTC 15-minute instant-reaction paper test, look 2 of 4",
+   "how": "npm run k15:fast",
+   "rule": "docs/PREREGISTERED-polyus-k15-fast.md",
+   "action": "99% band. Report to operator. Stop at the first PASS or FAIL; skip later looks then. A PASS only supports proposing a one-contract timed live trial. No automatic live trading."
+  },
+  {
+   "id": "polyus-k15-fast-look3",
+   "due": "2027-01-13",
+   "what": "Polymarket US BTC 15-minute instant-reaction paper test, look 3 of 4",
+   "how": "npm run k15:fast",
+   "rule": "docs/PREREGISTERED-polyus-k15-fast.md",
+   "action": "99% band. Report to operator. Stop at the first PASS or FAIL; skip later looks then. A PASS only supports proposing a one-contract timed live trial. No automatic live trading."
+  },
+  {
+   "id": "polyus-k15-fast-look4",
+   "due": "2027-01-20",
+   "what": "Polymarket US BTC 15-minute instant-reaction paper test, look 4 of 4",
+   "how": "npm run k15:fast",
+   "rule": "docs/PREREGISTERED-polyus-k15-fast.md",
+   "action": "Last look, 95% band. Report to operator. Stop at the first PASS or FAIL; skip later looks then. A PASS only supports proposing a one-contract timed live trial. No automatic live trading."
   },
   {
    "id": "leadlag-size",

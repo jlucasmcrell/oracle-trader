@@ -1,8 +1,8 @@
 /**
  * Every paper test and recorder in one list, so none of them can run, stall or stop without the app showing it.
  *
- * Read-only. It uses state files, heartbeats and file times. It never opens the tape of a test that has not reached
- * its read date (polyus-k15-execution.jsonl, the IBKR study's fills): those rows show progress and health only.
+ * Read-only. It uses state files, heartbeats, file times and the summaries the open tests' graders wrote. It never opens the tape of a sealed test (the IBKR
+ * study's fills, the lead-lag size comparison): those rows show progress and health only.
  * Anything in the repo's data folder or the app's own logs that is being written but is not described here is listed
  * as "Unlisted recorder", so a new one cannot be left off by forgetting to add it.
  */
@@ -12,6 +12,8 @@ import type { TestBoard, TestRow, TestStatus } from '../../shared/testBoard'
 import { readPolyDayAccount } from './polyusDay'
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
+// Instant-reaction test (docs/PREREGISTERED-polyus-k15-fast.md): 28 days, a result on each of four weekly dates.
+const FAST_START = Date.parse('2026-12-23T05:00:00Z'), FAST_END = FAST_START + 28 * DAY
 const K15_START = Date.parse('2026-12-21T05:00:00Z'), K15_END = Date.parse('2027-02-19T05:00:00Z')
 const STUDY_START = Date.parse('2026-12-21T05:00:00Z'), STUDY_END = Date.parse('2027-03-21T04:00:00Z')
 
@@ -51,10 +53,10 @@ const CLOSED: Closed[] = [
 ]
 
 /** Reports, caches and grader output. Not recorders. */
-const NOT_RECORDERS = new Set(['sentinel', 'status-page', 'cull-gate', 'leadlag-history', 'leadlag-basis', 'leadlag-filters', 'polyus-k15', 'polyus-k15-execution', 'task-backups'])
+const NOT_RECORDERS = new Set(['sentinel', 'status-page', 'cull-gate', 'leadlag-history', 'leadlag-basis', 'leadlag-filters', 'polyus-k15', 'polyus-k15-execution', 'polyus-k15-markout', 'polyus-k15-fast', 'task-backups'])
 /** Logs that belong to a row above: order fills, and the eight-strategy lab's daily price files. */
 const OWNED_LOGS = /^(fill-reconciler-|poly-paper\.json\.quotes-)/
-const KNOWN_LOGS = new Set(['polyus-k15-execution.jsonl', 'leadlag-dislocations.jsonl', 'order-journal.jsonl', 'STATE-LOST.jsonl'])
+const KNOWN_LOGS = new Set(['polyus-k15-execution.jsonl', 'polyus-k15-fast.jsonl', 'leadlag-dislocations.jsonl', 'order-journal.jsonl', 'STATE-LOST.jsonl'])
 
 const eastern = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
 const nyDay = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
@@ -103,12 +105,35 @@ export async function readTestBoard(userDir: string, repo: string, labs: BoardLa
     detail: armed && scanning ? `${dayOf(now, STUDY_START, STUDY_END)}. Result due Mar 21` : 'Not collecting: lead-lag is not trading' })
   else if (now >= STUDY_END) rows.push({ id: 'leadlag-size', name: 'Lead-lag profit and size, 90 days', venue: 'Kalshi', status: 'ended', detail: 'Collection finished Mar 20. See the dated checks' })
 
-  // 60-day execution test. Heartbeat only: its attempts, fills and results stay sealed until the read date.
+  // 60-day execution test. The operator opened it on 2026-12-22 (docs/PREREGISTERED-polyus-k15-execution.md), so the
+  // fast score below may show its numbers. This row itself still reads the heartbeat only.
   const beat = valid(health?.at, now), depth = valid(health?.lastDepthAt, now), pair = valid(health?.lastPairedAt, now)
   const problem = !fresh(beat, now, 5) ? 'Recorder has stopped' : !fresh(depth, now, 10) ? 'No Polymarket prices arriving' : !fresh(pair, now, 20) ? 'No matching Kalshi price' : ''
   rows.push({ id: 'k15-execution', name: 'Bitcoin 15-minute, 60 days', venue: 'Polymarket', lastAt: pair ?? beat,
     status: now >= K15_END ? 'ended' : problem ? 'attention' : 'running',
-    detail: now >= K15_END ? 'Collection finished Feb 18. See the dated checks' : problem || `${dayOf(now, K15_START, K15_END)}. Results stay hidden until Feb 19` })
+    detail: now >= K15_END ? 'Collection finished Feb 18. See the dated checks' : problem || `${dayOf(now, K15_START, K15_END)}. Opened early on Dec 22 for the fast score, so it is no longer a blind test` })
+
+  // Fast score: written by scripts/polyus-k15-markout.mjs (npm run k15:markout).
+  const fast = await json(join(repo, 'data', 'polyus-k15-markout', 'results.json'))
+  const score = fast?.history?.fee095?.scores?.us30, cents = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}¢` : undefined
+  const ceiling = cents(score?.everyAttemptFills?.mean), lasting = cents(score?.heldOnlyPerAttempt?.mean)
+  rows.push({ id: 'k15-fast', name: 'Bitcoin 15-minute fast score', venue: 'Polymarket', status: 'ended', lastAt: valid(Date.parse(fast?.at), now),
+    detail: ceiling && lasting ? `${ceiling} per attempt if every order filled, but ${lasting} at prices that lasted 2 seconds. ${Number(fast.exact?.fills) || 0} real-speed buys so far` : 'Not run yet' })
+
+  // Instant-reaction test: an open test with four dated looks. This row reads its heartbeat, and the verdict the
+  // grader wrote (npm run k15:fast), which holds no result before the first look on Dec 30.
+  const quick = await user('polyus-k15-fast-health.json'), graded = await json(join(repo, 'data', 'polyus-k15-fast', 'results.json'))
+  const qBeat = valid(quick?.at, now), qPair = valid(quick?.lastPairedAt, now), qGap = valid(quick?.lastAttemptAt, now)
+  const qProblem = !fresh(qBeat, now, 5) ? 'Recorder has stopped' : !fresh(valid(quick?.lastDepthAt, now), now, 10) ? 'No Polymarket prices arriving' : !fresh(qPair, now, 20) ? 'No matching Kalshi price' : ''
+  const look = Math.min(4, Math.floor((now - FAST_START) / (7 * DAY)))
+  const mean = cents(graded?.primary?.perAttempt?.mean), decided = graded?.verdict === 'PASS' || graded?.verdict === 'FAIL' || graded?.verdict === 'INCONCLUSIVE'
+  const verdict = graded?.look >= 1 && mean ? `Look ${graded.look} of 4: ${mean} per attempt, ${({ PASS: 'passed', FAIL: 'failed', INCONCLUSIVE: 'no clear answer', CONTINUE: 'not decided yet' } as Record<string, string>)[graded.verdict] ?? 'not decided yet'}` : ''
+  const nextLook = new Date(FAST_START + (look + 1) * 7 * DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
+  rows.push({ id: 'k15-instant', name: 'Bitcoin 15-minute instant reaction, 28 days', venue: 'Polymarket', lastAt: qGap ?? qPair ?? qBeat,
+    status: now >= FAST_END || decided ? 'ended' : qProblem ? 'attention' : 'running',
+    detail: decided ? verdict : now >= FAST_END ? 'Collection finished Jan 19. See the dated checks' : qProblem ? qProblem
+      : now < FAST_START ? 'Warming up. Counting starts Dec 23, first result Dec 30'
+      : `${dayOf(now, FAST_START, FAST_END)}. ${verdict || 'Checks for a gap 50 times a second'}. ${look >= 1 && graded?.look !== look ? 'A result is due now' : `Next result ${nextLook}`}` })
 
   // 24-hour account
   try {

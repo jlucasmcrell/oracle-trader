@@ -69,6 +69,9 @@ function pairedAt(now: number, k: K15KalshiTop, book: Depth) {
     book.at <= now && now - book.at <= MAX_AGE
 }
 
+/** Both books fresh, same window, a minute or more to go. Shared with the instant-reaction test. */
+export const k15Paired = pairedAt
+
 export function k15PaperSignal(now: number, k: K15KalshiTop, book: Depth, side: Side) {
   if (!pairedAt(now, k, book)) return
   const mid = (k.bid + k.ask) / 2

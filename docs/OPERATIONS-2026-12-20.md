@@ -82,6 +82,12 @@ Operator, December 22: "Everything should always show in the app." The **Tests a
 
 After a restart the 60-day Bitcoin row can read "No matching Kalshi price" for several minutes while the app detects Kalshi's price convention.
 
+## Bitcoin 15-minute instant-reaction test
+
+Paper only, registered December 22 in `docs/PREREGISTERED-polyus-k15-fast.md`. `src/main/strategies/polyusK15Fast.ts` runs inside the existing K15 recorder and looks for the Kalshi versus Polymarket US gap every 20 ms instead of every 2 seconds. For each gap it writes the attempt, every Polymarket US book update for the next 1.5 seconds, and both venues' prices 10 and 30 seconds later, to `%APPDATA%\oracle-trader\polyus-k15-fast.jsonl`. It has no order interface.
+
+Counting runs December 23 to January 19. `npm run k15:fast` prints health and warm-up counts at any time, and the result on or after December 30, January 6, January 13 and January 20 (the four entries in `docs/reads.json`). The app row is **Bitcoin 15-minute instant reaction, 28 days**. It is switched off with the same `k15ShadowEnabled` setting as the other K15 recorders. The earlier one-off score of the quote history is `npm run k15:markout`.
+
 ## One-day Bitcoin paper account
 
 Open **Polymarket US** to see the 24-hour card. **View paper account** or **Paper (simulated)** in the Account pane displays the standalone balance and the cost of open contracts. The card refreshes every five seconds from a saved snapshot, which updates on paper activity and roughly every 30 seconds. The top-bar Execution switch controls order routing and is independent of this view. The separate older accounts are under **Other paper tests**.

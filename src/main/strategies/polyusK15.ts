@@ -17,6 +17,7 @@ import WebSocket from 'ws'
 import { K15_END, K15_WARMUP, K15Execution, type K15MarketData } from './polyusK15Execution'
 import { K15Clock } from './polyusK15Clock'
 import { PolyUsDay } from './polyusDay'
+import { FAST_END, FAST_POLL_MS, K15Fast } from './polyusK15Fast'
 
 const WINDOW = 900_000
 /** A top older than this is not a quote. */
@@ -52,6 +53,8 @@ export class PolyUsK15Shadow {
   private execution: K15Execution
   private day?: PolyUsDay
   private dayTimer?: NodeJS.Timeout
+  private fast: K15Fast
+  private fastTimer?: NodeJS.Timeout
   readonly stats = { frames: 0, rows: 0, connects: 0, lastError: '' }
 
   constructor(private readonly opts: {
@@ -66,12 +69,22 @@ export class PolyUsK15Shadow {
     const clock = new K15Clock()
     this.execution = new K15Execution(join(dirname(opts.path), 'polyus-k15-execution.jsonl'), opts.log, clock)
     this.day = PolyUsDay.load(join(dirname(opts.path), 'polyus-btc-day.json'), clock, opts.log)
+    this.fast = new K15Fast(join(dirname(opts.path), 'polyus-k15-fast.jsonl'), opts.log, clock)
   }
 
   start(): void {
     this.connect()
     this.timer = setInterval(() => this.tick(Date.now()), 2_000)
     this.timer.unref?.()
+    // Instant-reaction paper test (docs/PREREGISTERED-polyus-k15-fast.md): reads the same in-memory books, sends nothing.
+    this.fastTimer = setInterval(() => {
+      const now = Date.now()
+      if (now >= FAST_END) { clearInterval(this.fastTimer); return }
+      if (!this.opts.enabled()) { this.fast.reset(); return }
+      try { this.fast.poll(now, k15Slug(now - now % WINDOW), this.opts.kalshiTop) }
+      catch { this.fast.reset() }
+    }, FAST_POLL_MS)
+    this.fastTimer.unref?.()
     if (this.day) {
       this.dayTimer = setInterval(() => {
         const now = Date.now()
@@ -92,6 +105,7 @@ export class PolyUsK15Shadow {
     this.stopped = true
     if (this.timer) clearInterval(this.timer)
     if (this.dayTimer) clearInterval(this.dayTimer)
+    if (this.fastTimer) clearInterval(this.fastTimer)
     this.day?.finish(Date.now())
     if (this.retry) clearTimeout(this.retry)
     try { this.sock?.close() } catch { /* closing */ }
@@ -119,6 +133,7 @@ export class PolyUsK15Shadow {
         if (m.error) {
           this.execution.reset()
           this.day?.reset()
+          this.fast.reset()
           this.stats.lastError = String(m.error).slice(0, 200)
         }
         if (m.marketData && this.opts.enabled()) {
@@ -126,17 +141,19 @@ export class PolyUsK15Shadow {
           if (at >= K15_WARMUP && at < K15_END + 3_600_000) this.execution.frame(m.marketData, at)
           // The short paper account observes raw market data only. Never replay the registered study.
           try { this.day?.frame(m.marketData, at) } catch { this.day?.reset() }
+          try { this.fast.frame(m.marketData, at) } catch { this.fast.reset() }
         }
         const l = m.marketDataLite
         const bid = Number(l?.bestBid?.value), ask = Number(l?.bestAsk?.value)
         if (l?.marketSlug && bid > 0 && ask > 0 && ask > bid) this.tops.set(l.marketSlug, { bid, ask, at: Date.now() })
-      } catch { this.execution.reset(); this.day?.reset() }
+      } catch { this.execution.reset(); this.day?.reset(); this.fast.reset() }
     })
     ws.on('error', (e) => { this.stats.lastError = String(e.message || e) })
     ws.on('close', () => {
       clearInterval(ping)
       this.execution.reset()
       this.day?.reset()
+      this.fast.reset()
       if (this.sock === ws) this.sock = null
       if (!this.stopped) this.retry = setTimeout(() => this.connect(), 10_000)
     })

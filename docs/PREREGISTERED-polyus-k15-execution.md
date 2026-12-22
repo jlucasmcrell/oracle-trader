@@ -37,3 +37,24 @@ Each winning purchase pays $1. The primary measure is net cents per **attempt**,
 - **PASS** only when the pessimistic lower 95% bound exceeds zero. **FAIL** when the optimistic upper bound is below zero. All other valid results are **INCONCLUSIVE**. No sensitivity changes the decision.
 
 A pass can support a separate proposal at one contract with its own registration, verified live reconciliation and explicit operator approval. This recorder cannot send an order.
+
+## December 22 operator decision: opened early
+
+Operator, December 22: "It hasn't been running for long enough that voiding it is a waste. Try the faster score against the price." The tape was read on December 22 at about 22:00 UTC, two days into the window. From that moment this is not a blind trial, and the rule above cannot produce a registered PASS. The recorder keeps running unchanged, as data.
+
+The fast score values each buy at the Polymarket US mid 30 seconds later, minus price and fee, in place of the final $1 or $0. Its method was fixed in the header of `scripts/polyus-k15-markout.mjs` before any number was computed: this trial's entry rule, 10 and 60 seconds and Kalshi's mid as side checks, both fee coefficients, 95% bands clustered by New York day. Run it with `npm run k15:markout`. It reads local files only and writes `data/polyus-k15-markout/results.json`, which the app's Tests panel shows.
+
+First run, fee 9.5, quote history from November 12 to December 22 (621 attempts on 40 days):
+
+| Measure, 30 seconds later | Cents | 95% band | n |
+|---|---:|---|---:|
+| Per attempt if every order filled at the displayed price | +5.90 | +4.04 to +7.76 | 600 |
+| Per attempt counting only prices still there 2 seconds later | -0.18 | -1.09 to +0.72 | 600 |
+| Per buy among those lasting prices | -0.92 | -5.46 to +3.62 | 119 |
+| Per attempt among prices gone within 2 seconds, had they filled | +7.59 | +5.75 to +9.42 | 481 |
+
+The price was still there at the next 2-second record for 124 attempts and gone for 496. The old hold-to-settlement method on the same code gives +8.05 on 573, matching the closed study's +8.08. Valuing the 21 quiet-feed cases at their last quote moves the lasting-price figure to -0.39 (-1.23 to +0.46).
+
+Exact timing, this tape plus the 24-hour account (54 attempts, December 20 to 22): 13 buys, 36 misses, 5 unclear at 250 ms. On this tape alone the buy counts were 10 of 24 at 100 ms, 7 of 24 at 250 ms and 4 of 23 at 500 ms. The 13 buys averaged -5.81 per buy 30 seconds later (-15.36 to +3.74). Thirteen buys on three days decide nothing.
+
+Reading: the gap is real but short. Nearly all of its value sits in prices that are gone within 2 seconds, and the prices that last earn nothing after the fee. No live proposal follows from this.
