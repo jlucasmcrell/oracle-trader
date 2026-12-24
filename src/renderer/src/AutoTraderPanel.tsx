@@ -132,7 +132,8 @@ export default function AutoTraderPanel({ log, onChanged }: Props) {
 
   const closeTrade = async (marketId: string, outcome: string) => {
     try {
-      await window.api.engine.sellPosition({ venue: 'kalshi', marketId, outcome })
+      // A strategy's own position lives wherever the strategies trade, whatever the top bar shows.
+      await window.api.engine.sellPosition({ venue: 'kalshi', marketId, outcome }, (await window.api.engine.getState()).executionMode)
       log(`AutoTrader: manually closed ${outcome} on ${marketId.slice(0, 20)}...`)
       await load()
       onChanged()
@@ -238,12 +239,12 @@ export default function AutoTraderPanel({ log, onChanged }: Props) {
           <input type="checkbox" checked={cfg.dryRun} onChange={(e) => patch({ dryRun: e.target.checked })} />
           Dry run (no orders)
         </label>
-        <label className="check" title="REAL-MONEY switch: live orders only happen when the global mode is Live AND this is armed.">
+        <label className="check" title="REAL-MONEY switch: live orders only happen while Automated trading is ON AND this is armed.">
           <input
             type="checkbox"
             checked={cfg.liveArmed}
             onChange={(e) => {
-              if (e.target.checked && !window.confirm('Arm LIVE trading? When the global mode is Live, the auto-trader will place REAL-MONEY orders on Kalshi.')) {
+              if (e.target.checked && !window.confirm('Arm LIVE trading? While Automated trading is ON, the auto-trader will place REAL-MONEY orders on Kalshi.')) {
                 return
               }
               patch({ liveArmed: e.target.checked })

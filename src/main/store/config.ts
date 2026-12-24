@@ -5,7 +5,10 @@ import type { ExecutionMode, VenueId } from '../../shared/types'
 import type { RiskLimits } from '../../shared/ipc'
 
 export interface AppConfig {
+  /** Automated trading: where every strategy's orders go. */
   executionMode: ExecutionMode
+  /** The top-bar switch: where the operator's own orders go and which account the app shows. */
+  manualMode: ExecutionMode
   kalshiApiKeyId: string
   kalshiPrivateKey: string
   /** Point the Kalshi adapter at the DEMO exchange (separate creds, mock funds). */
@@ -27,6 +30,7 @@ export interface AppConfig {
 
 const DEFAULTS: AppConfig = {
   executionMode: 'paper',
+  manualMode: 'paper',
   kalshiApiKeyId: '',
   kalshiPrivateKey: '',
   kalshiDemo: false,
@@ -73,6 +77,8 @@ export class ConfigStore {
       if (parsed) {
         this.data = {
           ...DEFAULTS,
+          // Before 2026-12-24 one setting did both jobs, so an older file starts the new one at the same value.
+          manualMode: parsed.executionMode ?? DEFAULTS.manualMode,
           ...parsed,
           // deep-merge nested configs so newly added fields get defaults
           riskLimits: { ...DEFAULTS.riskLimits, ...(parsed.riskLimits ?? {}) }
@@ -141,6 +147,7 @@ export class ConfigStore {
       console.warn(`[config] executionMode ${JSON.stringify(this.data.executionMode)} is not 'paper' or 'live'; forcing 'paper'`)
       this.data.executionMode = 'paper'
     }
+    if (this.data.manualMode !== 'paper' && this.data.manualMode !== 'live') this.data.manualMode = 'paper'
   }
 
   private encrypt(value: string): string {

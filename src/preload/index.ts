@@ -7,8 +7,9 @@ const api: Api = {
   engine: {
     getState: () => ipcRenderer.invoke(IPC.engineGetState),
     setExecutionMode: (mode: ExecutionMode) => ipcRenderer.invoke(IPC.engineSetMode, mode),
-    placeOrder: (req: OrderRequest) => ipcRenderer.invoke(IPC.enginePlaceOrder, req),
-    sellPosition: (req: SellRequest) => ipcRenderer.invoke(IPC.engineSell, req)
+    setManualMode: (mode: ExecutionMode) => ipcRenderer.invoke(IPC.engineSetManualMode, mode),
+    placeOrder: (req: OrderRequest, mode: ExecutionMode) => ipcRenderer.invoke(IPC.enginePlaceOrder, req, mode),
+    sellPosition: (req: SellRequest, mode: ExecutionMode) => ipcRenderer.invoke(IPC.engineSell, req, mode)
   },
   markets: {
     search: (venue: VenueId, query: MarketSearchQuery) => ipcRenderer.invoke(IPC.marketsSearch, venue, query),

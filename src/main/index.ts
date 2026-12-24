@@ -201,12 +201,24 @@ function kalshiCreds(): { apiKeyId?: string; privateKey?: string; demo: boolean 
     : { apiKeyId: c.kalshiApiKeyId || undefined, privateKey: c.kalshiPrivateKey || undefined, demo: false }
 }
 
+/** An IPC argument is untrusted input: anything but the two literals would take the live path (audit B-40). */
+function requireMode(mode: ExecutionMode): ExecutionMode {
+  if (mode !== 'paper' && mode !== 'live') throw new Error(`Unknown execution mode ${JSON.stringify(mode)}`)
+  return mode
+}
+
 function registerIpc(): void {
   ipcMain.handle(IPC.engineGetState, () => engine.getState())
+  // The top-bar switch. It moves the view and the operator's own orders and nothing else: until 2026-12-24 it was
+  // also the strategies' switch, and a click on Paper stopped lead-lag for a day and a half without a warning.
+  ipcMain.handle(IPC.engineSetManualMode, (_e, mode: ExecutionMode) => {
+    engine.setManualMode(requireMode(mode))
+    config.update({ manualMode: mode })
+    return engine.getState()
+  })
+  // Automated trading on or off, for every strategy at once.
   ipcMain.handle(IPC.engineSetMode, (_e, mode: ExecutionMode) => {
-    // The renderer can only send the two literals, but an IPC argument is untrusted input and the engine
-    // has no validation of its own: anything else would take the live submission path (audit B-40).
-    if (mode !== 'paper' && mode !== 'live') throw new Error(`Unknown execution mode ${JSON.stringify(mode)}`)
+    requireMode(mode)
     const current = engine.getExecutionMode()
     if (mode !== current) {
       // A flip mid-session contaminates the ledgers: paper positions can
@@ -231,8 +243,8 @@ function registerIpc(): void {
     config.update({ executionMode: mode })
     return engine.getState()
   })
-  ipcMain.handle(IPC.enginePlaceOrder, (_e, req: OrderRequest) => engine.placeOrder(req))
-  ipcMain.handle(IPC.engineSell, (_e, req: SellRequest) => engine.sellPosition(req))
+  ipcMain.handle(IPC.enginePlaceOrder, (_e, req: OrderRequest, mode: ExecutionMode) => engine.placeOrder(req, requireMode(mode)))
+  ipcMain.handle(IPC.engineSell, (_e, req: SellRequest, mode: ExecutionMode) => engine.sellPosition(req, requireMode(mode)))
   ipcMain.handle(IPC.marketsSearch, (_e, venue: VenueId, query: MarketSearchQuery) =>
     engine.searchMarkets(venue, query)
   )
@@ -435,7 +447,7 @@ function registerIpc(): void {
     // The traders' reset() cancels every resting order and drops every
     // tracked position. In live mode those are REAL. The button says paper.
     if (engine.getExecutionMode() === 'live') {
-      throw new Error('Reset is paper-only: switch execution mode to paper first.')
+      throw new Error('Reset is unavailable while automated trading is on: it would drop the strategies\u2019 real positions and orders.')
     }
     engine.resetPaperAccounts()
     engine.clearHistory()
@@ -487,6 +499,7 @@ app.whenReady().then(async () => {
     'polymarket-us': { apiKeyId: config.get().polymarketUsApiKeyId, privateKey: config.get().polymarketUsPrivateKey }
   })
   engine.setExecutionMode(config.get().executionMode)
+  engine.setManualMode(config.get().manualMode)
   engine.setRiskLimits(config.get().riskLimits)
   // Background Polymarket US catalog walk (§118): started here, not in the adapter's init, so tests never touch the gateway.
   const polyUs = engine.getAdapter('polymarket-us')

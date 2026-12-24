@@ -74,6 +74,12 @@ All 36 suites passed, along with TypeScript and a production build. The later ap
 - **240.** The legacy Polymarket lab is disabled. Surviving post-move longshots lost $3.01 on 122 settlements and favorites lost $5.01 on 120. Improvement orders lost $2.385 on 47 closes. The old join and reversion strategies had already retired. Close the old review without resetting this cohort. Modified padding or passive exits would be separate untested proposals.
 - **191, 110, 225 and 242.** [Historical IBKR results](IBKR-FOLLOWUP-2026-12-20.md) do not support live activation. The ForecastEx price history covers 808 days. Among 96 election races inside the 60-day horizon, the accuracy change was inconclusive. This review is separate from the new spot-first study.
 
+## Automated trading and the Paper / Live switch
+
+Operator, December 24: "Oracle should always be live. Both should continue working whether it's live or paper." Until then one setting did both jobs, and a click on Paper on December 22 stopped lead-lag until December 24 at 09:47 UTC.
+
+`config.json` now holds two settings. `executionMode` is **Automated trading** (On is `live`): every strategy reads it and nothing else moves it. The top bar shows it as ON or OFF, with **Turn on** when it is off, and turning it off is in Settings. `manualMode` is the top bar's **View & manual orders** switch: the account shown and where orders you place yourself go. Paper tests keep their own ledgers and run either way. After a restart, check that `executionMode` is `live`.
+
 ## Every test shows in the app
 
 Operator, December 22: "Everything should always show in the app." The **Tests and recorders** panel sits under the Account pane on the Kalshi, Polymarket US and IBKR tabs. It lists every paper test and recorder as needing attention, live, running, paused or ended, plus the open dates in `docs/reads.json`. It refreshes every 30 seconds.
@@ -90,7 +96,7 @@ Counting runs December 23 to January 19. `npm run k15:fast` prints health and wa
 
 ## One-day Bitcoin paper account
 
-Open **Polymarket US** to see the 24-hour card. **View paper account** or **Paper (simulated)** in the Account pane displays the standalone balance and the cost of open contracts. The card refreshes every five seconds from a saved snapshot, which updates on paper activity and roughly every 30 seconds. The top-bar Execution switch controls order routing and is independent of this view. The separate older accounts are under **Other paper tests**.
+Open **Polymarket US** to see the 24-hour card. **View paper account** or **Paper (simulated)** in the Account pane displays the standalone balance and the cost of open contracts. The card refreshes every five seconds from a saved snapshot, which updates on paper activity and roughly every 30 seconds. The top-bar Paper / Live switch sets this view and where your own orders go. It does not affect automated trading. The separate older accounts are under **Other paper tests**.
 
 The 10:09 ET display update required one app restart. The wallet and previous build were backed up in `tmp/pre-btc-ui-29aa8ab`. We verified that the original start time, cutoff and recorded attempts carried forward. Include any gap during feed initialization in the coverage assessment. No paper trading time was added.
 

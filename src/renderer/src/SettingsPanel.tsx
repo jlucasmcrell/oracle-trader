@@ -3,9 +3,11 @@ import type { SettingsView } from '../../shared/ipc'
 
 interface Props {
   log: (line: string) => void
+  automated: boolean
+  setAutomation: (on: boolean) => Promise<void>
 }
 
-export default function SettingsPanel({ log }: Props) {
+export default function SettingsPanel({ log, automated, setAutomation }: Props) {
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [kalshiId, setKalshiId] = useState('')
   const [kalshiPk, setKalshiPk] = useState('')
@@ -206,6 +208,17 @@ export default function SettingsPanel({ log }: Props) {
       </div>
 
       <div className="s-section">
+        <div className="section-label">Automated trading</div>
+        <div className="s-row">
+          <strong>{automated ? 'On: real money' : 'Off'}</strong>
+          <button onClick={() => void setAutomation(!automated)}>{automated ? 'Turn off' : 'Turn on'}</button>
+        </div>
+        <div className="muted">
+          Applies to every strategy. The top bar&apos;s Paper / Live switch does not change it, and paper tests run either way.
+        </div>
+      </div>
+
+      <div className="s-section">
         <div className="section-label">Reset</div>
         <div className="s-row">
           <button onClick={resetPaper}>Reset everything (paper)</button>
@@ -217,7 +230,7 @@ export default function SettingsPanel({ log }: Props) {
       </div>
 
       <div className="s-section muted">
-        Mode: <strong>{settings?.executionMode ?? 'paper'}</strong> - Keys are encrypted at rest via the OS keychain when available.
+        Keys are encrypted at rest via the OS keychain when available.
       </div>
     </div>
   )

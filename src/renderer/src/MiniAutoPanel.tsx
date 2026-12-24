@@ -65,7 +65,8 @@ export default function MiniAutoPanel({ log, onChanged, venue }: Props) {
 
   const closeTrade = async (marketId: string, outcome: string) => {
     try {
-      await window.api.engine.sellPosition({ venue, marketId, outcome })
+      // A strategy's own position lives wherever the strategies trade, whatever the top bar shows.
+      await window.api.engine.sellPosition({ venue, marketId, outcome }, (await window.api.engine.getState()).executionMode)
       log(`Mini ${venue}: manually closed ${outcome} on ${marketId.slice(0, 24)}...`)
       await load(venue)
       onChanged()
@@ -136,12 +137,12 @@ export default function MiniAutoPanel({ log, onChanged, venue }: Props) {
                 Preview order (no money)
               </button>
             )}
-            <label className="check" title="Live orders only when global mode is Live AND this is armed.">
+            <label className="check" title="Live orders only while Automated trading is ON AND this is armed.">
               <input
                 type="checkbox"
                 checked={cfg.liveArmed}
                 onChange={(e) => {
-                  if (e.target.checked && !window.confirm('Arm LIVE trading for this venue? When the global mode is Live, this places REAL-MONEY orders.')) return
+                  if (e.target.checked && !window.confirm('Arm LIVE trading for this venue? While Automated trading is ON, this places REAL-MONEY orders.')) return
                   patch({ liveArmed: e.target.checked })
                 }}
               />

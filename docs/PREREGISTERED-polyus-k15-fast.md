@@ -47,3 +47,7 @@ An order is modeled as arriving a fixed delay after the poll that saw the gap. T
 - Stop at the first PASS or FAIL. Otherwise continue; after January 20 the result is **INCONCLUSIVE** and the test is closed. No extension, no change of delay, score, threshold or population.
 
 A PASS supports one thing only: proposing a timed live trial of one contract, with its own registration and the operator's explicit approval, whose first job is to measure real order latency. A FAIL or INCONCLUSIVE closes the 15-minute Polymarket US idea, and the recorder is switched off.
+
+## December 23 note: fill counts seen before the first look
+
+The first version of the grader printed fill and miss counts for the registered window before a look. On December 23, about three hours into the window, it showed 13 first gaps: 6 fills at 50 ms, 2 at 100 ms, none at 250 or 500 ms. No score was computed or seen. The grader now prints health and warm-up counts only until December 30. No rule changed; the early looks already use the 99% band.

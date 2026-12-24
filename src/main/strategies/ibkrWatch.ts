@@ -48,7 +48,7 @@ export class IbkrWatchTrader {
     try {
       for(const row of this.rows.filter(r=>r.state==='watching')){
         if(Date.now()>=row.expiresAt){row.state='expired';row.message='Expired without submission.';this.save();continue}
-        if(this.engine.getExecutionMode()!=='live'){row.message='Waiting for Oracle Live mode.';continue}
+        if(this.engine.getExecutionMode()!=='live'){row.message='Waiting for automated trading to be turned on.';continue}
         try {
           const quote=await this.venue.getPrice(row.request.marketId,row.request.outcome)
           if(row.state!=='watching')continue

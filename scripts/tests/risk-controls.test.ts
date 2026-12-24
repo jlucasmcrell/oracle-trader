@@ -100,6 +100,42 @@ async function main(): Promise<void> {
     assert.equal(recorded2[0].side, 'sell')
     assert.equal(recorded2[0].marketId, 'A')
   })
+  // 2026-12-24: one switch moved the view, manual orders and every strategy; a click on Paper stopped lead-lag for days.
+  await test('the top-bar switch never moves a strategy order, and a manual paper order never reaches the venue', async () => {
+    for (const maxOpenPositions of [0, 5]) {
+      const placed: string[] = [], sold: string[] = []
+      let bookGate: Promise<void> | undefined
+      const venue: any = { id: 'kalshi', name: 'Kalshi', currency: 'USD', capabilities: {}, init: async () => undefined,
+        getPositions: async () => [], getOpenOrders: async () => [],
+        getPrice: async () => { await bookGate; return 0.5 },
+        placeOrder: async (o: any) => { placed.push(o.marketId); return { orderId: 'v-' + o.marketId, shares: 1, avgPrice: 0.5, amount: 0.5, venueStatus: 'executed', timestamp: now } },
+        sellPosition: async (o: any) => { sold.push(o.marketId); return { orderId: 's-' + o.marketId, shares: 1, avgPrice: 0.5, timestamp: now } } }
+      const e = new TradingEngine({ get: () => venue, list: () => [venue] } as any, { record: () => undefined } as any)
+      await e.init()
+      e.setExecutionMode('live')
+      e.setRiskLimits({ maxStakePerBet: 1, maxOpenPositions })
+      e.setManualMode('paper')
+      assert.equal(e.getExecutionMode(), 'live')
+      assert.deepEqual([e.getState().executionMode, e.getState().manualMode], ['live', 'paper'])
+      const auto = await e.placeOrder({ venue: 'kalshi', marketId: 'AUTO', outcome: 'YES', amount: 0.5 })
+      assert.equal(auto.orderId, 'v-AUTO', 'a strategy order still goes to the venue')
+      const paper = await e.placeOrder({ venue: 'kalshi', marketId: 'MINE', outcome: 'YES', amount: 0.5 }, 'paper')
+      assert.match(paper.orderId, /^paper-/)
+      await e.sellPosition({ venue: 'kalshi', marketId: 'MINE', outcome: 'YES' }, 'paper')
+      assert.deepEqual([placed, sold], [['AUTO'], []], 'the paper order and its sale stayed simulated')
+      // A slow paper fill must not hold a live order back.
+      let open!: () => void
+      bookGate = new Promise<void>((r) => { open = r })
+      const slow = e.placeOrder({ venue: 'kalshi', marketId: 'SLOW', outcome: 'YES', amount: 0.5 }, 'paper')
+      assert.equal((await e.placeOrder({ venue: 'kalshi', marketId: 'FAST', outcome: 'YES', amount: 0.5 })).orderId, 'v-FAST')
+      open(); await slow
+      // And the reverse: automated trading off, the operator's own live order still reaches the venue.
+      e.setExecutionMode('paper'); e.setManualMode('live')
+      assert.match((await e.placeOrder({ venue: 'kalshi', marketId: 'SIM', outcome: 'YES', amount: 0.5 })).orderId, /^paper-/)
+      await e.placeOrder({ venue: 'kalshi', marketId: 'REAL', outcome: 'YES', amount: 0.5 }, 'live')
+      assert.deepEqual(placed, ['AUTO', 'FAST', 'REAL'])
+    }
+  })
   await test('a rejected entry releases the queue for the next entry', async () => {
     let attempts = 0
     const venue: any = { getPositions: async () => [], getOpenOrders: async () => [], placeOrder: async () => {

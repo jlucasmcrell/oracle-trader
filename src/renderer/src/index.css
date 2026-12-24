@@ -66,6 +66,23 @@ body {
   border-color: var(--accent);
 }
 
+.auto-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.auto-state.on {
+  color: var(--green);
+}
+
+.auto-state.off {
+  color: var(--red);
+}
+
 main {
   flex: 1;
   overflow-y: auto;

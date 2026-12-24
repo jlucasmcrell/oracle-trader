@@ -25,6 +25,7 @@ async function run() {
   }
   try {
     put(join(user, 'kalshi-auto.json'), { config })
+    put(join(user, 'config.json'), { executionMode: 'live' })
     put(join(user, 'leadlag.json'), { lastScanAt: NOW - MIN })
     health(NOW - 2000)
     const t = NOW - 30 * 60 * MIN
@@ -44,6 +45,12 @@ async function run() {
 
     let b = await board()
     assert.equal(b.row('leadlag').status, 'live')
+    // Armed but automated trading is off: no real orders, and the row must say so.
+    put(join(user, 'config.json'), { executionMode: 'paper' })
+    assert.deepEqual([(await board()).row('leadlag').status, (await board()).row('leadlag').detail], ['attention', 'Automated trading is off. No real orders are being placed'])
+    rmSync(join(user, 'config.json'))
+    assert.deepEqual([(await board()).row('leadlag').status, (await board()).row('leadlag').detail], ['attention', 'Cannot read the automated trading setting'])
+    put(join(user, 'config.json'), { executionMode: 'live' })
     assert.equal(b.row('leadlag-size').status, 'running')
     assert.equal(b.row('k15-execution').status, 'running')
     assert.match(b.row('k15-execution').detail, /^Day 2 of 60\. Opened early on Dec 22/)

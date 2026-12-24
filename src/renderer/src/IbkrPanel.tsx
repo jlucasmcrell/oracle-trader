@@ -54,8 +54,8 @@ export default function IbkrPanel() {
   const submit = async () => {
     setWorking(true); setOrderStatus('Submitting…')
     try {
-      if ((await window.api.engine.getState()).executionMode !== 'live') throw new Error('Switch Oracle to Live before submitting an IBKR order')
-      const result = closing ? await window.api.engine.sellPosition({venue:'ibkr',marketId:String(closing.instrument.conId),outcome:closing.instrument.outcome!,shares:quantity,limitPrice:closing.instrument.outcome==='YES'?1-limit/100:limit/100}) : await window.api.engine.placeOrder(request())
+      if ((await window.api.engine.getState()).manualMode !== 'live') throw new Error('Set the top bar to Live before submitting an IBKR order')
+      const result = closing ? await window.api.engine.sellPosition({venue:'ibkr',marketId:String(closing.instrument.conId),outcome:closing.instrument.outcome!,shares:quantity,limitPrice:closing.instrument.outcome==='YES'?1-limit/100:limit/100},'live') : await window.api.engine.placeOrder(request(),'live')
       setPreview(null); setOrderStatus(`Order ${result.orderId}: ${result.venueStatus ?? result.status}. Fills are recorded separately.`); await refresh()
     } catch(err){setPreview(null);setOrderStatus(`${String(err)}. Refresh orders before trying again.`)}
     finally{setWorking(false)}

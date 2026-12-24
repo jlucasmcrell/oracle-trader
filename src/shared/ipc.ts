@@ -26,7 +26,10 @@ export interface VenueStatus {
 }
 
 export interface EngineState {
+  /** Automated trading: where every strategy's orders go. */
   executionMode: ExecutionMode
+  /** The top-bar switch: the operator's own orders and the account shown. */
+  manualMode: ExecutionMode
   venues: VenueStatus[]
 }
 
@@ -1130,9 +1133,12 @@ export interface Api {
   }
   engine: {
     getState(): Promise<EngineState>
+    /** Turn automated real-money trading on ('live') or off ('paper'). */
     setExecutionMode(mode: ExecutionMode): Promise<EngineState>
-    placeOrder(req: OrderRequest): Promise<OrderResult>
-    sellPosition(req: SellRequest): Promise<OrderResult>
+    setManualMode(mode: ExecutionMode): Promise<EngineState>
+    /** The mode is always explicit: strategy closes pass the automated setting, manual orders the top-bar one. */
+    placeOrder(req: OrderRequest, mode: ExecutionMode): Promise<OrderResult>
+    sellPosition(req: SellRequest, mode: ExecutionMode): Promise<OrderResult>
   }
   markets: {
     search(venue: VenueId, query: MarketSearchQuery): Promise<VenueMarket[]>
@@ -1215,6 +1221,7 @@ export interface Api {
 export const IPC = {
   engineGetState: 'engine:getState',
   engineSetMode: 'engine:setMode',
+  engineSetManualMode: 'engine:setManualMode',
   enginePlaceOrder: 'engine:placeOrder',
   engineSell: 'engine:sell',
   marketsSearch: 'markets:search',

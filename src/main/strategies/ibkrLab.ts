@@ -167,7 +167,7 @@ export class IbkrLab {
         const why=config.liveStrategies.map(id=>`${id}: ${(rows.find(r=>r.id===id)?.gateBlockers??['unknown']).join(', ')}`).join('; ')
         throw new Error(`Live entry requires 30 closed paper trades, 10 events, 3 day-clusters, a sampled loss branch and a positive day-cluster lower bound - ${why}`)
       }
-      if(this.engine.getExecutionMode()!=='live')throw new Error('Oracle must be in Live mode; IBKR paper testing does not change Kalshi mode')
+      if(this.engine.getExecutionMode()!=='live')throw new Error('Turn on automated trading first; IBKR paper testing does not need it')
       if((await this.venue.getAccount()).balance<config.maxLiveCost)throw new Error('Fund IBKR before enabling live strategy orders')
     }
     this.state.config=config;this.save();return this.status()

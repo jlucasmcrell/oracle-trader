@@ -91,15 +91,20 @@ export async function readTestBoard(userDir: string, repo: string, labs: BoardLa
   const rows: TestRow[] = []
   const path = (s: Source) => s.user ? join(userDir, s.user) : join(repo, 'data', s.data!)
   const user = (name: string) => json(join(userDir, name))
-  const [auto, lead, health] = await Promise.all([user('kalshi-auto.json'), user('leadlag.json'), user('polyus-k15-execution-health.json')])
+  const [auto, lead, health, app] = await Promise.all([user('kalshi-auto.json'), user('leadlag.json'), user('polyus-k15-execution-health.json'), user('config.json')])
 
   // Live lead-lag. The size comparison is graded from its order log, so it collects exactly while lead-lag runs.
   const scan = valid(lead?.lastScanAt, now), c = auto?.config
   const armed = !!(c?.enabled && c.liveArmed && !c.dryRun && c.leadLagLiveEnabled)
   const scanning = fresh(scan, now, 5)
+  // The automated-trading setting (config.json). While it is off an armed lead-lag still scans and logs gaps but
+  // places no real order: on 2026-12-22 that went unseen for 11 hours because this row read only the armed flags.
+  const mode = app?.executionMode, paper = armed && mode !== 'live'
   rows.push({ id: 'leadlag', name: 'Lead-lag', venue: 'Kalshi', lastAt: scan,
-    status: !c || (armed && !scanning) ? 'attention' : armed ? 'live' : 'paused',
-    detail: !c ? 'Settings file unreadable' : !armed ? 'Live trading is off' : scanning ? 'Trading real money' : 'Scans have stopped' })
+    status: !c || paper || (armed && !scanning) ? 'attention' : armed ? 'live' : 'paused',
+    detail: !c ? 'Settings file unreadable' : !armed ? 'Live trading is off'
+      : paper ? (mode === 'paper' ? 'Automated trading is off. No real orders are being placed' : 'Cannot read the automated trading setting')
+      : scanning ? 'Trading real money' : 'Scans have stopped' })
   if (now >= STUDY_START && now < STUDY_END) rows.push({ id: 'leadlag-size', name: 'Lead-lag profit and size, 90 days', venue: 'Kalshi', lastAt: scan,
     status: armed && scanning ? 'running' : 'attention',
     detail: armed && scanning ? `${dayOf(now, STUDY_START, STUDY_END)}. Result due Mar 21` : 'Not collecting: lead-lag is not trading' })

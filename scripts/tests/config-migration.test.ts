@@ -22,6 +22,23 @@ try {
   assert.equal(second.getConfig().maxOpenPositions, 7)
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).configVersion, 28)
 
+  // ---- the top-bar switch has its own setting (2026-12-24): an older file starts it at the shared value ----
+  {
+    const { ConfigStore } = require('../../src/main/store/config')
+    const path = join(home, 'config.json')
+    for (const mode of ['paper', 'live']) {
+      writeFileSync(path, JSON.stringify({ executionMode: mode }))
+      const old = new ConfigStore().get()
+      assert.deepEqual([old.executionMode, old.manualMode], [mode, mode])
+    }
+    new ConfigStore().update({ manualMode: 'paper' })
+    const saved = new ConfigStore().get()
+    assert.deepEqual([saved.executionMode, saved.manualMode], ['live', 'paper'], 'moving the switch leaves automated trading on, across a restart')
+    writeFileSync(path, JSON.stringify({ executionMode: 'live', manualMode: 'Live' }))
+    assert.equal(new ConfigStore().get().manualMode, 'paper', 'an unrecognised value is paper')
+    rmSync(path)
+  }
+
   // ---- audit 2026-09-19 B-01: reset() is paper-only, whoever calls it ----
   {
     let cancels = 0

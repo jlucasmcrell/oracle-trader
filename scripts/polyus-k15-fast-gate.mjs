@@ -31,8 +31,7 @@ console.log(`Registered window: ${all.length} attempts, ${first.length} first ga
 
 const result = { at: new Date().toISOString(), look, z, attempts: all.length, firstGaps: first.length, warmup: warm.length, verdict: 'WAIT', primary: null, table: {} }
 if (look < 1) {
-  console.log(`[fill, miss, unknown] by delay, first gaps: ${JSON.stringify(counts(first))}`)
-  console.log('First look is on December 30. Results of the registered window are not printed before it.')
+  console.log('First look is on December 30. Fills and results of the registered window are not printed before it.')
 } else {
   for (const [name, list] of [['first gaps (primary population)', first], ['all gaps (decides nothing)', all]]) {
     console.log(`\n${name}, band z=${z}:`)

@@ -54,7 +54,10 @@ export const POSITION_COUNT_REFRESH_MS = 5_000
 export const RESERVATION_VISIBILITY_MS = 2_000
 
 export class TradingEngine {
+  /** Where the STRATEGIES' orders go. Changed only by the automated-trading control, never by the top-bar switch. */
   private mode: ExecutionMode = 'paper'
+  /** Where the operator's own orders go and which account the app shows. No strategy reads it. */
+  private manualMode: ExecutionMode = 'paper'
   private paperBrokers = new Map<VenueId, PaperBroker>()
   private questionCache = new Map<string, string>()
   private riskLimits: RiskLimits = { maxStakePerBet: 0, maxOpenPositions: 0 }
@@ -64,7 +67,7 @@ export class TradingEngine {
   private portfolioInflight = new Map<string, Promise<PortfolioSnapshot>>()
   /** One routed view per venue+strategy: adapters keep per-instance dedupe state (e.g. the positions log signature) as own properties, so a fresh wrapper per tick would reset it every call. */
   private routedCache = new Map<string, VenueAdapter>()
-  private entryQueues = new Map<VenueId, Promise<void>>()
+  private entryQueues = new Map<string, Promise<void>>()
   /** Venue snapshot for the position cap: positions + resting orders + journaled in-flight intents. Reservations are NOT in it. */
   private openPositionCountCache = new Map<VenueId, { at: number; base: number }>()
   private openPositionCountInflight = new Map<VenueId, Promise<number>>()
@@ -165,6 +168,10 @@ export class TradingEngine {
     return this.mode
   }
 
+  setManualMode(mode: ExecutionMode): void {
+    this.manualMode = mode
+  }
+
   setRiskLimits(limits: RiskLimits): void {
     this.riskLimits = { ...limits }
     this.openPositionCountCache.clear()
@@ -177,6 +184,7 @@ export class TradingEngine {
   getState(): EngineState {
     return {
       executionMode: this.mode,
+      manualMode: this.manualMode,
       venues: this.registry.list().map((a) => ({
         id: a.id,
         name: a.name,
@@ -225,21 +233,24 @@ export class TradingEngine {
     void this.readOpenPositionCount(venue).catch(() => undefined)
   }
 
-  async placeOrder(order: OrderRequest): Promise<OrderResult> {
+  /** `mode` is given for the operator's own orders; strategies omit it and follow the automated-trading setting. */
+  async placeOrder(order: OrderRequest, mode: ExecutionMode = this.mode): Promise<OrderResult> {
     // Keep the venue snapshot and submission together. Concurrent strategies
     // otherwise all see the same final free slot before any order is counted.
-    if (this.riskLimits.maxOpenPositions <= 0) return this.placeOrderChecked(order)
-    if (this.mode === 'live') return this.placeLiveOrderReserved(order)
-    const previous = this.entryQueues.get(order.venue) ?? Promise.resolve()
+    if (this.riskLimits.maxOpenPositions <= 0) return this.placeOrderChecked(order, mode)
+    if (mode === 'live') return this.placeLiveOrderReserved(order)
+    // Paper entries queue apart from live ones: a paper fill reads a quote and a book while it holds its place.
+    const queue = `paper:${order.venue}`
+    const previous = this.entryQueues.get(queue) ?? Promise.resolve()
     let release!: () => void
     const current = new Promise<void>((resolve) => { release = resolve })
-    this.entryQueues.set(order.venue, current)
+    this.entryQueues.set(queue, current)
     await previous
     try {
-      return await this.placeOrderChecked(order)
+      return await this.placeOrderChecked(order, mode)
     } finally {
       release()
-      if (this.entryQueues.get(order.venue) === current) this.entryQueues.delete(order.venue)
+      if (this.entryQueues.get(queue) === current) this.entryQueues.delete(queue)
     }
   }
 
@@ -262,7 +273,7 @@ export class TradingEngine {
       // The cap test sat ABOVE that exemption, so a cheap large position still could not be closed (audit B-52).
       if (cap > 0 && order.amount > cap && !order.closeFrom) throw new PreSubmitRefusal(`Order of ${order.amount} exceeds max stake per bet (${cap} on ${order.venue})`)
       if (!order.closeFrom) {
-        const count = await this.countOpenPositions(order.venue)
+        const count = await this.countOpenPositions(order.venue, 'live')
         if (count >= this.riskLimits.maxOpenPositions) throw new PreSubmitRefusal(`At max open positions (${this.riskLimits.maxOpenPositions})`)
         token = this.reserveSlot(order.venue)
       }
@@ -295,20 +306,20 @@ export class TradingEngine {
     return res
   }
 
-  private async placeOrderChecked(order: OrderRequest): Promise<OrderResult> {
+  private async placeOrderChecked(order: OrderRequest, mode: ExecutionMode): Promise<OrderResult> {
     const cap = this.stakeCapFor(order.venue)
     // A close is an exit, not a new stake: refusing it at the cap traps the position (audit B-52).
     if (cap > 0 && order.amount > cap && !order.closeFrom) {
       throw new PreSubmitRefusal(`Order of ${order.amount} exceeds max stake per bet (${cap} on ${order.venue})`)
     }
     if (this.riskLimits.maxOpenPositions > 0 && !order.closeFrom) {
-      const count = await this.countOpenPositions(order.venue)
+      const count = await this.countOpenPositions(order.venue, mode)
       if (count >= this.riskLimits.maxOpenPositions) {
         throw new PreSubmitRefusal(`At max open positions (${this.riskLimits.maxOpenPositions})`)
       }
     }
 
-    if (this.mode === 'paper') {
+    if (mode === 'paper') {
       const adapter = this.requireAdapter(order.venue)
       // Multiple-choice markets price per answer — quoting the parent market
       // returns 0 and made every MC paper trade throw.
@@ -373,10 +384,10 @@ export class TradingEngine {
     return res
   }
 
-  async sellPosition(req: SellRequest): Promise<OrderResult> {
+  async sellPosition(req: SellRequest, mode: ExecutionMode = this.mode): Promise<OrderResult> {
     const closeAsBuy = this.requireAdapter(req.venue).closeAsBuy
-    if (this.mode === 'live' && closeAsBuy) return this.placeOrder(await closeAsBuy.call(this.requireAdapter(req.venue), req))
-    if (this.mode === 'paper') {
+    if (mode === 'live' && closeAsBuy) return this.placeOrder(await closeAsBuy.call(this.requireAdapter(req.venue), req), mode)
+    if (mode === 'paper') {
       const adapter = this.requireAdapter(req.venue)
       const quote = await adapter.getPrice(req.marketId, req.answerId ?? req.outcome, req.outcome as 'YES' | 'NO')
       const broker = this.paperBrokers.get(req.venue)
@@ -826,8 +837,8 @@ export class TradingEngine {
    * (a resting order is a commitment the cap must see). Fails CLOSED: a failed
    * venue read used to become "no positions" and let the entry through.
    */
-  private async countOpenPositions(venue: VenueId): Promise<number> {
-    if (this.mode === 'paper') return this.paperBrokers.get(venue)?.getPositions().length ?? 0
+  private async countOpenPositions(venue: VenueId, mode: ExecutionMode): Promise<number> {
+    if (mode === 'paper') return this.paperBrokers.get(venue)?.getPositions().length ?? 0
     const cached = this.openPositionCountCache.get(venue)
     if (cached && Date.now() - cached.at < POSITION_COUNT_MAX_AGE_MS) {
       // Serve the count and refresh behind it; only our own orders move it between reads, and they are counted locally.

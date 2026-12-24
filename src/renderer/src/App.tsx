@@ -20,11 +20,11 @@ export default function App() {
   /** Kalshi adapter is pointed at demo.kalshi.co (mock funds). Same call the Settings panel makes. */
   const [kalshiDemo, setKalshiDemo] = useState(false)
   const [livePnl, setLivePnl] = useState<LivePnl | null>(null)
-  /** What the account pane shows: the execution mode's ledger or the other one. A view, never a switch (§123). */
+  /** What the account pane shows: the top-bar switch's ledger or the other one. A view, never a switch (§123). */
   const [accountView, setAccountView] = useState<'paper' | 'live'>('paper')
   const [otherPortfolio, setOtherPortfolio] = useState<PortfolioSnapshot | null>(null)
   const [otherError, setOtherError] = useState('')
-  /** Why the execution mode's own ledger could not be read. Without it a rejected read sat on "Loading..." forever. */
+  /** Why the top-bar switch's own ledger could not be read. Without it a rejected read sat on "Loading..." forever. */
   const [portfolioError, setPortfolioError] = useState('')
   const [showSettlementDetails, setShowSettlementDetails] = useState(false)
   /** Resting (unfilled) maker orders for the selected venue - the pre-fill state of a position. */
@@ -62,7 +62,7 @@ export default function App() {
     const s = await window.api.engine.getState()
     setState(s)
     try {
-      const [p, h] = await Promise.all([window.api.portfolio.get(v), window.api.history.stats(v)])
+      const [p, h] = await Promise.all([window.api.portfolio.get(v, s.manualMode), window.api.history.stats(v)])
       if (venueRef.current !== v) return
       setPortfolio(p)
       setHistStats(h)
@@ -74,7 +74,7 @@ export default function App() {
       // The engine already serves the last good snapshot on a blip, so a rejection here means there is none.
       if (venueRef.current === v) setPortfolioError(String(err).replace(/^Error: Error invoking remote method '[^']+': /, ''))
     }
-    const other = s.executionMode === 'live' ? 'paper' : 'live'
+    const other = s.manualMode === 'live' ? 'paper' : 'live'
     window.api.portfolio
       .get(v, other)
       .then((op) => { if (venueRef.current === v) { setOtherPortfolio(op); setOtherError('') } })
@@ -126,8 +126,8 @@ export default function App() {
     setPortfolioError('')
   }, [venue])
 
-  // The pane follows the execution mode by default; the operator can flip it to look at the other ledger.
-  useEffect(() => { if (state) setAccountView(state.executionMode) }, [state?.executionMode])
+  // The pane follows the top-bar switch by default; the operator can flip it to look at the other ledger.
+  useEffect(() => { if (state) setAccountView(state.manualMode) }, [state?.manualMode])
 
   useEffect(() => {
     refresh(venue)
@@ -204,14 +204,27 @@ export default function App() {
   const setMode = async (mode: 'paper' | 'live') => {
     let s
     try {
-      s = await window.api.engine.setExecutionMode(mode)
+      s = await window.api.engine.setManualMode(mode)
     } catch (err) {
       addLog(`Mode change refused: ${err instanceof Error ? err.message : String(err)}`)
       return
     }
     setState(s)
-    addLog(`Execution mode -> ${mode}`)
+    addLog(`View and manual orders -> ${mode}. Automated trading is unchanged.`)
     await refresh(venue)
+  }
+
+  const setAutomation = async (on: boolean) => {
+    if (!window.confirm(on
+      ? 'Turn on automated trading? Every strategy that is armed for live will place REAL-MONEY orders until you turn it off.'
+      : 'Turn off automated trading? Lead-lag and every other strategy will stop placing real orders.')) return
+    try {
+      setState(await window.api.engine.setExecutionMode(on ? 'live' : 'paper'))
+      addLog(`Automated trading ${on ? 'ON: real money' : 'OFF'}`)
+    } catch (err) {
+      addLog(`Automated trading not changed: ${err instanceof Error ? err.message : String(err)}`)
+      window.alert(err instanceof Error ? err.message : String(err))
+    }
   }
 
   const openBook = async (m: VenueMarket) => {
@@ -227,7 +240,7 @@ export default function App() {
   const buy = async (m: VenueMarket, outcome: 'YES' | 'NO', amount: number) => {
     setBusy(true)
     try {
-      const res = await window.api.engine.placeOrder({ venue, marketId: m.id, outcome, amount, feeRate: m.feeRate })
+      const res = await window.api.engine.placeOrder({ venue, marketId: m.id, outcome, amount, feeRate: m.feeRate }, mode)
       const state = res.status === 'filled' ? 'filled' : res.status === 'partial' ? 'partially filled' : 'resting'
       addLog(
         `Buy ${outcome} ${amount} on "${m.question.slice(0, 40)}" -> ${state} ${res.shares.toFixed(2)} shares @ ${(res.avgPrice * 100).toFixed(1)}%`
@@ -250,7 +263,7 @@ export default function App() {
         answerId: answer.id,
         amount,
         feeRate: m.feeRate
-      })
+      }, mode)
       addLog(`Buy "${answer.text}" ${amount} on "${m.question.slice(0, 40)}" -> ${res.shares.toFixed(2)} shares`)
       await refresh(venue)
     } catch (err) {
@@ -268,7 +281,7 @@ export default function App() {
         marketId: pos.marketId,
         outcome: pos.outcome,
         answerId: pos.answerId
-      })
+      }, mode)
       addLog(`Closed ${pos.outcome} position on "${(pos.marketQuestion ?? pos.marketId).slice(0, 40)}"`)
       await refresh(venue)
     } catch (err) {
@@ -278,7 +291,8 @@ export default function App() {
     }
   }
 
-  const mode = state?.executionMode ?? 'paper'
+  const mode = state?.manualMode ?? 'paper'
+  const automated = state?.executionMode === 'live'
   const venues = state?.venues ?? []
   const shown = accountView === mode ? portfolio : otherPortfolio
   const shownOrders = accountView === mode ? restingOrders : (otherPortfolio?.openOrders ?? [])
@@ -299,8 +313,14 @@ export default function App() {
           ))}
           <button className={showIbkr ? 'active' : ''} onClick={() => setShowIbkr(true)}>IBKR</button>
         </div>
-        <div className="mode-toggle" style={showIbkr?{display:'none'}:undefined} title="Execution mode: where real orders go. The account pane's Paper / Real account buttons only change what is shown.">
-          <span className="muted" style={{ marginRight: 6, fontSize: 11 }}>Execution</span>
+        {state && (
+          <span className={`auto-state ${automated ? 'on' : 'off'}`} title="Whether the strategies may place real orders. The Paper / Live switch does not change this.">
+            Automated trading: {automated ? 'ON' : 'OFF'}
+            {!automated && <button onClick={() => void setAutomation(true)}>Turn on</button>}
+          </span>
+        )}
+        <div className="mode-toggle" title="Which account you see, and where orders you place yourself go. Automated trading keeps running either way.">
+          <span className="muted" style={{ marginRight: 6, fontSize: 11 }}>View &amp; manual orders</span>
           <button className={mode === 'paper' ? 'active' : ''} onClick={() => setMode('paper')}>
             Paper
           </button>
@@ -346,7 +366,7 @@ export default function App() {
             <button className={accountView === 'paper' ? 'active' : ''} aria-pressed={accountView === 'paper'} onClick={() => setAccountView('paper')}>Paper (simulated)</button>
             <button className={accountView === 'live' ? 'active' : ''} aria-pressed={accountView === 'live'} onClick={() => setAccountView('live')}>Real account</button>
           </div>
-          <p className="muted">These buttons change the account view only. Manual orders use the top bar’s <strong>{mode}</strong> execution mode.</p>
+          <p className="muted">These buttons change the account view only. Orders you place yourself go to <strong>{mode}</strong>, set in the top bar. Automated trading runs either way.</p>
           {venue === 'polymarket-us' && accountView === 'paper' ? (
             day.data === null ? <PolyPaperAccountCard /> : <>
               <PolyDayCard snapshot={day} compact />
@@ -518,8 +538,8 @@ export default function App() {
                         {p.resolution !== undefined && (
                           <span className="muted">{p.resolution === 'YES' || p.resolution === 'yes' ? ' won' : ' lost'}</span>
                         )}
-                        {/* Orders go through the EXECUTION mode; a position shown from the other ledger cannot be sold from here. */}
-                        <button className="sell" disabled={busy || accountView !== mode} title={accountView !== mode ? `This is the ${accountView} ledger; execution is ${mode}` : undefined} onClick={() => sell(p)}>
+                        {/* Manual orders follow the top-bar switch; a position shown from the other ledger cannot be sold from here. */}
+                        <button className="sell" disabled={busy || accountView !== mode} title={accountView !== mode ? `This is the ${accountView} ledger; your orders go to ${mode}` : undefined} onClick={() => sell(p)}>
                           Sell
                         </button>
                       </div>
@@ -688,7 +708,7 @@ export default function App() {
                 X
               </button>
             </div>
-            <SettingsPanel log={addLog} />
+            <SettingsPanel log={addLog} automated={automated} setAutomation={setAutomation} />
           </div>
         </div>
       )}
